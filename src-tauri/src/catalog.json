@@ -1,0 +1,401 @@
+{
+  "items": [
+    {
+      "id": "agua",
+      "name": "Agua embotellada",
+      "unit": "pza",
+      "pack": "Botella",
+      "factor": 1,
+      "minimum": 6,
+      "stock": 0
+    },
+    {
+      "id": "grano",
+      "name": "Café en grano",
+      "unit": "g",
+      "pack": "Bolsa de 1 kg",
+      "factor": 1000,
+      "minimum": 250,
+      "stock": 0
+    },
+    {
+      "id": "leche",
+      "name": "Leche entera",
+      "unit": "ml",
+      "pack": "Envase de 1 L",
+      "factor": 1000,
+      "minimum": 1000,
+      "stock": 0
+    },
+    {
+      "id": "vaso",
+      "name": "Vaso mediano",
+      "unit": "pza",
+      "pack": "Manga de 50",
+      "factor": 50,
+      "minimum": 10,
+      "stock": 0
+    },
+    {
+      "id": "te",
+      "name": "Té negro",
+      "unit": "pza",
+      "pack": "Caja de 20",
+      "factor": 20,
+      "minimum": 5,
+      "stock": 0
+    },
+    {
+      "id": "papas",
+      "name": "Papas habanero",
+      "unit": "pza",
+      "pack": "Bolsa",
+      "factor": 1,
+      "minimum": 5,
+      "stock": 0
+    },
+    {
+      "id": "cola",
+      "name": "Refresco de cola",
+      "unit": "pza",
+      "pack": "Botella",
+      "factor": 1,
+      "minimum": 6,
+      "stock": 0
+    },
+    {
+      "id": "pastel",
+      "name": "Pastel de chocolate",
+      "unit": "pza",
+      "pack": "Rebanada",
+      "factor": 1,
+      "minimum": 2,
+      "stock": 0
+    },
+    {
+      "id": "galletas",
+      "name": "Galletas de chocolate",
+      "unit": "pza",
+      "pack": "Paquete",
+      "factor": 1,
+      "minimum": 5,
+      "stock": 0
+    },
+    {
+      "id": "chocolate-polvo",
+      "name": "Chocolate en polvo",
+      "unit": "g",
+      "pack": "Bolsa de 1 kg",
+      "factor": 1000,
+      "minimum": 150,
+      "stock": 0
+    },
+    {
+      "id": "manzanilla",
+      "name": "Té de manzanilla",
+      "unit": "pza",
+      "pack": "Caja de 20",
+      "factor": 20,
+      "minimum": 5,
+      "stock": 0
+    },
+    {
+      "id": "te-verde",
+      "name": "Té verde",
+      "unit": "pza",
+      "pack": "Caja de 20",
+      "factor": 20,
+      "minimum": 5,
+      "stock": 0
+    }
+  ],
+  "products": [
+    {
+      "id": "latte",
+      "name": "Latte",
+      "category": "Café",
+      "size": "Mediano",
+      "price": 3000,
+      "kind": "Preparado",
+      "active": 1,
+      "image": "latte"
+    },
+    {
+      "id": "cafe",
+      "name": "Café americano",
+      "category": "Café",
+      "size": "Mediano",
+      "price": 1200,
+      "kind": "Preparado",
+      "active": 1,
+      "image": "cafe"
+    },
+    {
+      "id": "agua",
+      "name": "Agua natural",
+      "category": "Bebidas frías",
+      "size": "600 ml",
+      "price": 1500,
+      "kind": "Reventa",
+      "active": 1,
+      "image": "agua"
+    },
+    {
+      "id": "te",
+      "name": "Té negro",
+      "category": "Infusiones",
+      "size": "Mediano",
+      "price": 1000,
+      "kind": "Preparado",
+      "active": 1,
+      "image": "te"
+    },
+    {
+      "id": "papas",
+      "name": "Papas habanero",
+      "category": "Botanas",
+      "size": "Bolsa",
+      "price": 2000,
+      "kind": "Reventa",
+      "active": 1,
+      "image": "papas"
+    },
+    {
+      "id": "cola",
+      "name": "Refresco de cola",
+      "category": "Bebidas frías",
+      "size": "600 ml",
+      "price": 2500,
+      "kind": "Reventa",
+      "active": 1,
+      "image": "cola"
+    },
+    {
+      "id": "pastel",
+      "name": "Pastel de chocolate",
+      "category": "Repostería",
+      "size": "Rebanada",
+      "price": 3000,
+      "kind": "Reventa",
+      "active": 1,
+      "image": "pastel"
+    },
+    {
+      "id": "galletas",
+      "name": "Galletas de chocolate",
+      "category": "Botanas",
+      "size": "Paquete",
+      "price": 2300,
+      "kind": "Reventa",
+      "active": 1,
+      "image": "galletas"
+    },
+    {
+      "id": "capuchino",
+      "name": "Capuchino",
+      "category": "Café",
+      "size": "Mediano",
+      "price": 3500,
+      "kind": "Preparado",
+      "active": 1,
+      "image": "latte"
+    },
+    {
+      "id": "cafe-con-leche",
+      "name": "Café con leche",
+      "category": "Café",
+      "size": "Mediano",
+      "price": 2800,
+      "kind": "Preparado",
+      "active": 1,
+      "image": "latte"
+    },
+    {
+      "id": "moca",
+      "name": "Moca",
+      "category": "Café",
+      "size": "Mediano",
+      "price": 4000,
+      "kind": "Preparado",
+      "active": 1,
+      "image": "latte"
+    },
+    {
+      "id": "chocolate-caliente",
+      "name": "Chocolate caliente",
+      "category": "Bebidas calientes",
+      "size": "Mediano",
+      "price": 3500,
+      "kind": "Preparado",
+      "active": 1,
+      "image": "latte"
+    },
+    {
+      "id": "manzanilla",
+      "name": "Té de manzanilla",
+      "category": "Infusiones",
+      "size": "Mediano",
+      "price": 1500,
+      "kind": "Preparado",
+      "active": 1,
+      "image": "te"
+    },
+    {
+      "id": "te-verde",
+      "name": "Té verde",
+      "category": "Infusiones",
+      "size": "Mediano",
+      "price": 1500,
+      "kind": "Preparado",
+      "active": 1,
+      "image": "te"
+    }
+  ],
+  "recipe": [
+    {
+      "product": "latte",
+      "item": "grano",
+      "qty": 18
+    },
+    {
+      "product": "latte",
+      "item": "leche",
+      "qty": 200
+    },
+    {
+      "product": "latte",
+      "item": "vaso",
+      "qty": 1
+    },
+    {
+      "product": "cafe",
+      "item": "grano",
+      "qty": 18
+    },
+    {
+      "product": "cafe",
+      "item": "vaso",
+      "qty": 1
+    },
+    {
+      "product": "te",
+      "item": "te",
+      "qty": 1
+    },
+    {
+      "product": "te",
+      "item": "vaso",
+      "qty": 1
+    },
+    {
+      "product": "agua",
+      "item": "agua",
+      "qty": 1
+    },
+    {
+      "product": "papas",
+      "item": "papas",
+      "qty": 1
+    },
+    {
+      "product": "cola",
+      "item": "cola",
+      "qty": 1
+    },
+    {
+      "product": "pastel",
+      "item": "pastel",
+      "qty": 1
+    },
+    {
+      "product": "galletas",
+      "item": "galletas",
+      "qty": 1
+    },
+    {
+      "product": "capuchino",
+      "item": "grano",
+      "qty": 18
+    },
+    {
+      "product": "capuchino",
+      "item": "leche",
+      "qty": 150
+    },
+    {
+      "product": "capuchino",
+      "item": "vaso",
+      "qty": 1
+    },
+    {
+      "product": "cafe-con-leche",
+      "item": "grano",
+      "qty": 18
+    },
+    {
+      "product": "cafe-con-leche",
+      "item": "leche",
+      "qty": 120
+    },
+    {
+      "product": "cafe-con-leche",
+      "item": "vaso",
+      "qty": 1
+    },
+    {
+      "product": "moca",
+      "item": "grano",
+      "qty": 18
+    },
+    {
+      "product": "moca",
+      "item": "leche",
+      "qty": 180
+    },
+    {
+      "product": "moca",
+      "item": "chocolate-polvo",
+      "qty": 20
+    },
+    {
+      "product": "moca",
+      "item": "vaso",
+      "qty": 1
+    },
+    {
+      "product": "chocolate-caliente",
+      "item": "leche",
+      "qty": 220
+    },
+    {
+      "product": "chocolate-caliente",
+      "item": "chocolate-polvo",
+      "qty": 25
+    },
+    {
+      "product": "chocolate-caliente",
+      "item": "vaso",
+      "qty": 1
+    },
+    {
+      "product": "manzanilla",
+      "item": "manzanilla",
+      "qty": 1
+    },
+    {
+      "product": "manzanilla",
+      "item": "vaso",
+      "qty": 1
+    },
+    {
+      "product": "te-verde",
+      "item": "te-verde",
+      "qty": 1
+    },
+    {
+      "product": "te-verde",
+      "item": "vaso",
+      "qty": 1
+    }
+  ]
+}

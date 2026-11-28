@@ -1,8 +1,7 @@
 [package]
 name = "sigcafe"
 version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
+description = "Punto de venta SIGCafe"
 edition = "2021"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
@@ -18,10 +17,19 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
-tauri-plugin-opener = "2"
+anyhow = "1.0.105"
+argon2 = "0.5.3"
+rand_core = { version = "0.6", features = ["getrandom"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+serde_json = "1.0.154"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+redb = "4"
+chrono = { version = "0.4.44", default-features = false, features = ["clock"] }
+tauri = { version = "2", features = [] }
+uuid = { version = "1.29.3", features = ["v4"] }
+
+[dev-dependencies]
+tempfile = "3"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

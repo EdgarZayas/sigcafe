@@ -12,13 +12,13 @@
   "app": {
     "windows": [
       {
-        "title": "sigcafe",
-        "width": 800,
-        "height": 600
+        "title": "SIGCafe",
+        "width": 1180,
+        "height": 760
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost"
     }
   },
   "bundle": {
