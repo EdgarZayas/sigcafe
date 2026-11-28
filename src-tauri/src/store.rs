@@ -193,6 +193,7 @@ pub fn state(db: &Data, name: &str) -> Result<Value> {
     s["products"] = json!(db.catalog.products);
     s["pending"] = json!(db.queue.iter().filter(|e| e["sent"].is_null()).count());
     s["lastSync"] = json!(db.queue.iter().filter_map(|e| e["sent"].as_str()).max());
+    s["readAt"] = json!(now());
     s["lastBackup"] = json!(db.config.get("lastBackup"));
     s["user"] = json!(name);
     s["role"] = json!(role);

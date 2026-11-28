@@ -19,7 +19,7 @@ export type Packet = {
 
 export class SyncConflict extends Error {}
 
-type Report = { _id: string; version: number; updated: Date };
+type Report = { _id: string; version: number; updated: Date; receivedAt?: Date };
 type StoredEvent = Omit<Event, "payload"> & { box: string; payload: unknown };
 type ReportPart = { box: string; index: number; data: Binary };
 
@@ -82,13 +82,14 @@ export async function connect(uri: string, database?: string) {
               throw new SyncConflict("La caja tiene una versión anterior al servidor");
 
             const updated = new Date();
-            creating = current === null;
-            if (creating) {
-              await reports.insertOne({ _id: box, version, updated }, options);
+            if (current) {
+              const metadata = version === current.version ? { updated } : { version, updated, receivedAt: updated };
+              await reports.updateOne({ _id: box }, { $set: metadata }, options);
             } else {
-              await reports.updateOne({ _id: box }, { $set: { version, updated } }, options);
+              creating = true;
+              await reports.insertOne({ _id: box, version, updated, receivedAt: updated }, options);
+              creating = false;
             }
-            creating = false;
 
             for (const record of records) {
               if (record.seq > lastSequence + 1)
@@ -108,6 +109,7 @@ export async function connect(uri: string, database?: string) {
             }
             if (lastSequence !== version)
               throw new SyncConflict("La versión no coincide con los eventos");
+            if (current?.version === version) return;
 
             await parts.deleteMany({ box }, options);
             const documents: ReportPart[] = [];
@@ -129,10 +131,10 @@ export async function connect(uri: string, database?: string) {
     async listReports() {
       return client.withSession((session) => session.withTransaction(async () => {
         const result = [];
-        for await (const { _id: box, updated } of reports.find({}, { session }).sort({ _id: 1 })) {
+        for await (const { _id: box, updated, receivedAt } of reports.find({}, { session }).sort({ _id: 1 })) {
           const documents = await parts.find({ box }, { session }).sort({ index: 1 }).toArray();
           const data = JSON.parse(Buffer.concat(documents.map((p) => p.data.value())).toString("utf8"));
-          result.push({ box, updated, data });
+          result.push({ box, updated, receivedAt: receivedAt ?? null, data });
         }
         return result;
       }, transactionOptions));

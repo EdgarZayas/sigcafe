@@ -1,10 +1,21 @@
 import { useState } from "react";
 import { Field, Form, Table, Select } from "./components";
-import { cents, money, when, type State, type Run } from "./model";
-export function Shifts({ s, run }: { s: State; run: Run }) {
+import { cents, money, shiftDifference, shiftExpected, when, type State, type Run } from "./model";
+export function Shifts({ s, run, initial = "" }: { s: State; run: Run; initial?: string }) {
   const sh = s.shifts.find((x) => !x.closed);
+  const selected = s.shifts.find((x) => x.id === initial);
   return (
     <>
+      {selected && (
+        <section>
+          <h2>Turno seleccionado</h2>
+          <p>{selected.actor} · {when(selected.opened)}</p>
+          <Table headers={["Estado", "Esperado", "Contado", "Diferencia"]} rows={[[
+            selected.closed ? "Cerrado" : "Abierto",
+            amountOrDash(shiftExpected(selected)), amountOrDash(selected.counted), amountOrDash(shiftDifference(selected)),
+          ]]} />
+        </section>
+      )}
       {sh ? (
         <>
           <div className="metrics">
@@ -13,7 +24,7 @@ export function Shifts({ s, run }: { s: State; run: Run }) {
               ["Efectivo", sh.cash],
               ["Devoluciones", sh.refunds],
               ["Retiros", sh.withdrawn],
-              ["Esperado", sh.opening + sh.cash - sh.refunds - sh.withdrawn],
+              ["Esperado", shiftExpected(sh)],
               ["Tarjeta", sh.card],
             ].map(([k, v]) => (
               <div key={k}>
@@ -84,31 +95,19 @@ export function Shifts({ s, run }: { s: State; run: Run }) {
           "Contado",
           "Diferencia",
         ]}
-        rows={s.shifts.map((x) => [
-          when(x.opened),
-          x.actor,
-          x.closed ? "Cerrado" : "Abierto",
-          money(x.expected ?? x.opening + x.cash - x.refunds - x.withdrawn),
-          x.counted === null ? "—" : money(x.counted),
-          x.closed ? (
-            <span
-              className={x.counted === x.expected ? "balanced" : "difference"}
-            >
-              {x.counted === x.expected
-                ? "Cuadrado"
-                : x.counted! < x.expected!
-                  ? "Faltante"
-                  : "Sobrante"}{" "}
-              · {money(x.counted! - x.expected!)}
-            </span>
-          ) : (
-            "—"
-          ),
-        ])}
+        rows={s.shifts.map((x) => {
+          const difference = shiftDifference(x);
+          return [when(x.opened), x.actor, x.closed ? "Cerrado" : "Abierto", amountOrDash(shiftExpected(x)), amountOrDash(x.counted),
+            difference == null ? "—" : <span className={difference === 0 ? "balanced" : "difference"}>
+              {difference === 0 ? "Cuadrado" : difference < 0 ? "Faltante" : "Sobrante"} · {money(difference)}
+            </span>,
+          ];
+        })}
       />
     </>
   );
 }
+const amountOrDash = (value: number | null) => value == null ? "—" : money(value);
 export function Tickets({
   s,
   run,
@@ -202,99 +201,6 @@ export function Tickets({
           )}
         </>
       )}
-    </>
-  );
-}
-export function Inventory({
-  s,
-  run,
-  ticket,
-}: {
-  s: State;
-  run: Run;
-  ticket: (id: string) => void;
-}) {
-  const [focus, set] = useState("");
-  return (
-    <>
-      <Form
-        title="Registrar movimiento"
-        submit={(d) =>
-          run("stock", { ...Object.fromEntries(d), qty: Number(d.get("qty")) })
-        }
-      >
-        <Select
-          label="Artículo"
-          name="item"
-          choices={s.items.map((i) => [
-            i.id,
-            i.name + " · " + i.pack + " = " + i.factor + " " + i.unit,
-          ])}
-        />
-        <Select
-          name="kind"
-          label="Movimiento"
-          choices={[
-            ["Compra", "Compra · presentaciones recibidas"],
-            ["Merma", "Merma · unidades base perdidas"],
-            ["Conteo", "Autorizar ajuste · existencia física en unidad base"],
-          ]}
-        />
-        <Field name="qty" label="Cantidad" type="number" />
-        <Field name="reason" label="Motivo" />
-      </Form>
-      <h2>Existencias</h2>
-      <Table
-        headers={["Artículo", "Saldo", "Mínimo", "Estado"]}
-        rows={s.items.map((i) => [
-          <button onClick={() => set(i.id)}>{i.name}</button>,
-          i.stock + " " + i.unit,
-          i.minimum + " " + i.unit,
-          i.stock <= i.minimum ? "Reponer" : "Disponible",
-        ])}
-      />
-      <h2>Historial</h2>
-      <select
-        aria-label="Filtrar artículo"
-        value={focus}
-        onChange={(e) => set(e.target.value)}
-      >
-        <option value="">Todos los artículos</option>
-        {s.items.map((i) => (
-          <option value={i.id} key={i.id}>
-            {i.name}
-          </option>
-        ))}
-      </select>
-      <Table
-        headers={[
-          "Fecha",
-          "Artículo",
-          "Origen",
-          "Movimiento",
-          "Saldo",
-          "Responsable",
-          "Motivo o folio",
-        ]}
-        rows={s.movements
-          .filter((m) => !focus || m.item === focus)
-          .map((m) => {
-            const i = s.items.find((i) => i.id === m.item)!;
-            return [
-              when(m.time),
-              i.name,
-              m.kind,
-              m.qty + " " + i.unit,
-              m.balance + " " + i.unit,
-              m.actor,
-              m.sale ? (
-                <button onClick={() => ticket(m.sale!)}>{m.sale}</button>
-              ) : (
-                m.reason
-              ),
-            ];
-          })}
-      />
     </>
   );
 }

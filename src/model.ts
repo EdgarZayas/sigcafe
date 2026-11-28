@@ -77,10 +77,11 @@ export type State = {
   users: { name: string; role: string }[];
   pending: number;
   lastSync: string | null;
+  readAt: string;
   lastBackup: string | null;
   backupPath?: string;
   backupFolder?:string;
-  refunds:{sale:string,shift:string,time:string}[];
+  refunds: { sale: string; shift: string; time: string }[];
 };
 export type Run = (
   action: string,
@@ -92,14 +93,34 @@ export const rpc = <T>(
   args: Record<string, unknown> = {},
   id = crypto.randomUUID() as string,
 ) => invoke<T>("operate", { action, args, id });
-export const money = (n: number) =>
-  new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(
-    n / 100,
-  );
+const pesos = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
+export const money = (n: number) => pesos.format(n / 100);
 export const cents = (n: string) => Math.round(Number(n) * 100);
-export const localDate = (stamp: string) =>
-  new Date(stamp.replace(" ", "T") + "Z").toLocaleDateString("sv-SE");
-export const when = (stamp: string) =>
-  new Date(stamp.replace(" ", "T") + "Z").toLocaleString("es-MX");
+export const operationZone = "America/Mexico_City";
+const dateFormat = new Intl.DateTimeFormat("sv-SE", { timeZone: operationZone });
+const timeFormat = new Intl.DateTimeFormat("es-MX", {
+  timeZone: operationZone,
+  dateStyle: "short",
+  timeStyle: "short",
+  hourCycle: "h23",
+});
+export function asDate(stamp: string) {
+  const iso = stamp.replace(" ", "T");
+  return new Date(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?$/.test(iso) ? iso + "Z" : iso);
+}
+export const localDate = (stamp: string | Date) =>
+  dateFormat.format(typeof stamp === "string" ? asDate(stamp) : stamp);
+export const when = (stamp: string) => timeFormat.format(asDate(stamp));
+
+export function shiftExpected(shift: Shift) {
+  return shift.closed ? shift.expected : shift.opening + shift.cash - shift.refunds - shift.withdrawn;
+}
+
+export function shiftDifference(shift: Shift) {
+  return shift.closed && shift.counted != null && shift.expected != null
+    ? shift.counted - shift.expected
+    : null;
+}
+
 export const imagePath = (p: Product) =>
   "/media/productos/" + encodeURIComponent(p.image) + ".webp";

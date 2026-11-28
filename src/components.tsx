@@ -2,18 +2,28 @@ import type { ReactNode, FormEvent } from "react";
 export function Table({
   headers,
   rows,
+  label,
+  empty = "Sin registros",
+  numeric = [],
+  rowHeader = false,
+  rowKeys,
 }: {
   headers: string[];
   rows: ReactNode[][];
+  label?: string;
+  empty?: string;
+  numeric?: number[];
+  rowHeader?: boolean;
+  rowKeys?: string[];
 }) {
   return (
-    <div className="tablewrap">
+    <div className="tablewrap" role={label ? "region" : undefined} aria-label={label} tabIndex={label && rows.length ? 0 : undefined}>
       {rows.length ? (
         <table>
           <thead>
             <tr>
-              {headers.map((h) => (
-                <th scope="col" key={h}>
+              {headers.map((h, index) => (
+                <th scope="col" key={h} className={numeric.includes(index) ? "table-number" : undefined}>
                   {h}
                 </th>
               ))}
@@ -21,16 +31,18 @@ export function Table({
           </thead>
           <tbody>
             {rows.map((r, i) => (
-              <tr key={i}>
-                {r.map((c, j) => (
-                  <td key={j}>{c}</td>
+              <tr key={rowKeys?.[i] ?? i}>
+                {r.map((c, j) => j === 0 && rowHeader ? (
+                  <th scope="row" key={j}>{c}</th>
+                ) : (
+                  <td key={j} className={numeric.includes(j) ? "table-number" : undefined}>{c}</td>
                 ))}
               </tr>
             ))}
           </tbody>
         </table>
       ) : (
-        <p className="empty">Sin registros</p>
+        <p className="empty">{empty}</p>
       )}
     </div>
   );

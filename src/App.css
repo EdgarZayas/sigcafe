@@ -243,15 +243,14 @@ nav .brand-logo {
   margin: 0 auto 23px;
 }
 nav button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   background: transparent;
   color: white;
   border: 0;
   text-align: left;
   font-weight: 600;
-}
-nav button span {
-  display: inline-block;
-  min-width: 25px;
 }
 nav button:hover,
 nav button[aria-current] {

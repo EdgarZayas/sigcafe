@@ -1,0 +1,85 @@
+.inventory.report-theme {
+  min-height: 0;
+}
+
+.inventory-layout {
+  display: grid;
+  gap: 14px;
+  align-items: start;
+}
+
+.inventory-layout[data-detail="true"] {
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+}
+
+.inventory-stock h2,
+.inventory-detail h2,
+.inventory-movements p {
+  margin: 0;
+}
+
+.inventory-stock table {
+  min-inline-size: 24rem;
+}
+
+.inventory.report-theme button.inventory-item[aria-expanded="true"] {
+  background: var(--report-raised);
+  border-color: var(--report-control);
+}
+
+.inventory-balances {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--report-raised);
+}
+
+.inventory-balances dt {
+  color: var(--report-muted);
+  font-size: 0.8125rem;
+}
+
+.inventory-balances dd {
+  margin: 4px 0 0;
+  font-weight: 750;
+}
+
+.inventory-movements {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inventory-movements li {
+  padding: 10px 0;
+  border-block-start: 1px solid var(--report-line);
+  overflow-wrap: anywhere;
+}
+
+.inventory-movement-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.inventory-folio {
+  overflow-wrap: anywhere;
+}
+
+.inventory-register {
+  margin-block-start: 14px;
+}
+
+.inventory-register summary {
+  cursor: pointer;
+  font-weight: 750;
+}
+
+@media (max-width: 900px) {
+  .inventory-layout[data-detail="true"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

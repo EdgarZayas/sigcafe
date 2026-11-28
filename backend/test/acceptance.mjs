@@ -62,6 +62,7 @@ try {
       assert.equal(row.data.sales[0].total, 7500);
       assert.equal(row.data.shifts[0].expected, 57500);
       assert.equal(row.data.shifts[0].counted, 57000);
+      assert(!Number.isNaN(Date.parse(row.receivedAt)));
     }
     if (i > 0)
       assert.equal(
@@ -81,13 +82,21 @@ try {
   );
   const latest = await db.collection("register_reports").findOne({ _id: box });
   const last = await db.collection("register_events").findOne({ box, seq: latest.version });
-  const send = (version, events) => fetch(url + "/api/sync", {
+  const reportHeaders = { authorization: "Bearer " + credentials[2].token };
+  const boxHeaders = { authorization: "Bearer " + credentials[0].token, "content-type": "application/json" };
+  const getReport = async () => (await (await fetch(url + "/api/reports", { headers: reportHeaders })).json()).find((row) => row.box === box);
+  await db.collection("register_reports").updateOne({ _id: box }, { $set: { updated: new Date(0) } });
+  assert.equal((await fetch(url + "/api/heartbeat", {
+    method: "POST", headers: boxHeaders, body: JSON.stringify({ box, version: latest.version }),
+  })).status, 200);
+  const heartbeat = await getReport();
+  assert(Date.parse(heartbeat.updated) > 0);
+  assert.equal(heartbeat.receivedAt, latest.receivedAt.toISOString());
+
+  const send = (version, events, report = { box, sales: [] }) => fetch(url + "/api/sync", {
     method: "POST",
-    headers: {
-      authorization: "Bearer " + credentials[0].token,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({ box, version, events, report: { box, sales: [] } }),
+    headers: boxHeaders,
+    body: JSON.stringify({ box, version, events, report }),
   });
   const next = { ...last, id: randomUUID(), seq: latest.version + 1, payload: "{}" };
   const gap = { ...next, id: randomUUID(), seq: next.seq + 2 };
@@ -95,6 +104,14 @@ try {
   assert.equal(await db.collection("register_events").countDocuments({ box, id: next.id }), 0);
   assert.equal((await db.collection("register_reports").findOne({ _id: box })).version, latest.version);
   assert.equal((await send(latest.version, [{ ...last, payload: "null" }])).status, 409);
+  assert.equal((await send(latest.version, [])).status, 200);
+  const replay = await getReport();
+  assert.equal(replay.receivedAt, heartbeat.receivedAt);
+  assert.equal(replay.data.sales[0].total, 7500);
+  await db.collection("register_reports").updateOne({ _id: box }, { $unset: { receivedAt: "" } });
+  assert.equal((await getReport()).receivedAt, null);
+  assert.equal((await send(next.seq, [next], replay.data)).status, 200);
+  assert(Date.parse((await getReport()).receivedAt) >= Date.parse(replay.receivedAt));
   console.log(
     "Aceptación MongoDB: un cobro de $75, corte de -$5, reenvío y permisos verificados.",
   );
