@@ -35,15 +35,7 @@ import {
 import "./Dashboard.css";
 
 export type ReportContext =
-  | {
-      origin: "local";
-      readAt: string;
-      connection: string;
-      pending: number;
-      lastSync: string | null;
-      user: string;
-      role: string;
-    }
+  | { origin: "local"; readAt: string }
   | { origin: "remote"; receivedAt: string | null; lastContact: string };
 
 function DetailButton({
@@ -90,48 +82,15 @@ function ReportHeading({
           {range.to !== range.from ? ` – ${reportDayLabel(range.to)}` : ""}
         </p>
       </div>
-      <div className="report-hero-context">
-        <div className="report-hero-state">
-          <strong title={box}>
-            Caja{" "}
-            {context.origin === "remote" ? box : box.slice(-6).toUpperCase()}
-          </strong>
-          {context.origin === "local" ? (
-            <ReportStatus
-              text={context.connection}
-              tone={
-                context.connection === "Conectada"
-                  ? "good"
-                  : context.pending
-                    ? "warn"
-                    : "neutral"
-              }
-            />
-          ) : (
+      {context.origin === "remote" && (
+        <div className="report-hero-context">
+          <div className="report-hero-state">
+            <strong>Caja {box}</strong>
             <ReportStatus
               text={stale ? "Actualización pendiente" : "Contacto reciente"}
               tone={stale ? "warn" : "good"}
             />
-          )}
-        </div>
-        {context.origin === "local" ? (
-          <div className="report-hero-meta">
-            <span>
-              Datos guardados en esta caja · {context.pending}{" "}
-              {context.pending === 1
-                ? "movimiento pendiente"
-                : "movimientos pendientes"}
-            </span>
-            <span>
-              {context.lastSync
-                ? `Última sincronización · ${when(context.lastSync)}`
-                : "Sin envíos confirmados"}
-            </span>
-            <span>
-              {context.user} · {context.role}
-            </span>
           </div>
-        ) : (
           <div className="report-hero-meta">
             <span>
               {context.receivedAt
@@ -140,8 +99,8 @@ function ReportHeading({
             </span>
             <span>Último contacto · {when(context.lastContact)}</span>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

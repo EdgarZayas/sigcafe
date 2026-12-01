@@ -8,7 +8,8 @@ import { rpc, type State, type Run, when } from "./model";
 import { Checkout } from "./Checkout";
 import { Tickets, Shifts } from "./Operations";
 import { Inventory } from "./Inventory";
-import { Catalog, Users } from "./Admin";
+import { Ingredients, Users } from "./Admin";
+import { ProductCatalog } from "./ProductCatalog";
 import { Dashboard } from "./Dashboard";
 import { initialReportFilters, type ReportFilters } from "./report";
 import { Field, Form } from "./components";
@@ -244,6 +245,7 @@ export default function App() {
     (_, i) => i < 3 || (i < 5 && manager) || (i >= 5 && admin),
   );
   const activeSection = links.some(({ label }) => label === section) ? section : modules[0].label;
+  const checkout = activeSection === "Punto de venta";
   const reporting = activeSection === "Dashboard";
   return (
     <main className="shell">
@@ -263,21 +265,23 @@ export default function App() {
       <div className={reporting ? "workspace report-theme" : "workspace"}>
         {!reporting && (
           <>
-            <header>
-              <span>Caja · {s.box.slice(-6).toUpperCase()}</span>
-              <span>{s.shifts.some((x) => !x.closed) ? "● Turno abierto" : "○ Turno cerrado"}</span>
-              <span>{connection}</span>
-              <span>{s.pending} pendientes</span>
-              <strong>{s.user} · {s.role}</strong>
-            </header>
-            <h1>{activeSection}</h1>
+            {checkout && (
+              <header>
+                <span>Caja · {s.box.slice(-6).toUpperCase()}</span>
+                <span>{s.shifts.some((x) => !x.closed) ? "● Turno abierto" : "○ Turno cerrado"}</span>
+                <span>{connection}</span>
+                <span>{s.pending} pendientes</span>
+                <strong>{s.user} · {s.role}</strong>
+              </header>
+            )}
+            <h1 className={activeSection === "Productos y recetas" ? "product-workspace-title" : undefined}>{activeSection}</h1>
             {returnToInventory !== null && manager ? (
               <button type="button" onClick={() => navigate("Inventario", returnToInventory, returnToReport)}>← Volver a existencias</button>
             ) : returnToReport && manager && <button type="button" onClick={() => navigate("Dashboard")}>← Volver al resumen</button>}
           </>
         )}
         <fieldset disabled={busy} className="content" key={activeSection}>
-          {activeSection === modules[0].label ? (
+          {checkout ? (
             <Checkout s={s} run={run} />
           ) : activeSection === modules[1].label ? (
             <Shifts s={s} run={run} initial={moduleFocus} />
@@ -296,7 +300,7 @@ export default function App() {
           ) : reporting ? (
             <Dashboard
               report={s}
-              context={{ origin: "local", readAt: s.readAt, connection, pending: s.pending, lastSync: s.lastSync, user: s.user, role: s.role }}
+              context={{ origin: "local", readAt: s.readAt }}
               filters={reportFilters}
               onFiltersChange={setReportFilters}
               links={{
@@ -305,8 +309,10 @@ export default function App() {
                 shifts: (id) => navigate("Turnos y cortes", id, true),
               }}
             />
-          ) : activeSection === modules[5].label || activeSection === modules[6].label ? (
-            <Catalog s={s} run={run} ingredients={activeSection === modules[6].label} />
+          ) : activeSection === modules[5].label ? (
+            <ProductCatalog s={s} run={run} />
+          ) : activeSection === modules[6].label ? (
+            <Ingredients s={s} run={run} />
           ) : activeSection === modules[7].label ? (
             <Users s={s} run={run} />
           ) : (

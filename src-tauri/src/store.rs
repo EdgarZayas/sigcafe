@@ -5,8 +5,10 @@ use argon2::{
     Argon2, PasswordHasher, PasswordVerifier,
 };
 use rand_core::OsRng;
+use base64::{engine::general_purpose::STANDARD, Engine};
 use redb::Database;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
@@ -338,7 +340,24 @@ fn save_item(db: &mut Data, v: &Value) -> Result<()> {
     Ok(())
 }
 
-fn save_product(db: &mut Data, v: &Value) -> Result<()> {
+const WEBP_DATA: &str = "data:image/webp;base64,";
+const MAX_IMAGE_DATA: usize = 128 * 1024;
+
+fn product_image(v: &Value) -> Result<&str> {
+    let image = v["image"].as_str().unwrap_or_default();
+    let Some(encoded) = image.strip_prefix(WEBP_DATA) else {
+        return field(v, "image");
+    };
+    ensure!(encoded.len() <= MAX_IMAGE_DATA, "La imagen del producto es demasiado grande");
+    let bytes = STANDARD.decode(encoded).map_err(|_| anyhow!("Imagen del producto inválida"))?;
+    ensure!(
+        bytes.starts_with(b"RIFF") && matches!(bytes.get(8..16), Some(b"WEBPVP8 " | b"WEBPVP8L" | b"WEBPVP8X")),
+        "Imagen del producto inválida"
+    );
+    Ok(image)
+}
+
+fn save_product(db: &mut Data, v: &Value, image: &str) -> Result<()> {
     let id = field(v, "id")?;
     let kind = field(v, "kind")?;
     ensure!(["Preparado", "Reventa"].contains(&kind), "Tipo inválido");
@@ -357,7 +376,7 @@ fn save_product(db: &mut Data, v: &Value) -> Result<()> {
     }
     let product = json!({
         "id":id,"name":field(v,"name")?,"category":field(v,"category")?,"size":field(v,"size")?,
-        "price":number(v,"price",1)?,"kind":kind,"active":i64::from(active),"image":field(v,"image")?
+        "price":number(v,"price",1)?,"kind":kind,"active":i64::from(active),"image":image
     });
     let mut seen = HashSet::new();
     db.catalog.recipe.retain(|r| r["product"] != id);
@@ -426,8 +445,13 @@ pub fn apply(db: &Database, actor: &str, action: &str, v: &Value, id: &str) -> R
         let role = role(data, actor)?;
         let admin = role == "Administrador";
         let manager = admin || role == "Encargado";
+        let image = if admin && action == "product" { product_image(v)? } else { "" };
         let payload = if action == "user" {
             json!({"name":v["name"],"role":v["role"]}).to_string()
+        } else if image.starts_with(WEBP_DATA) {
+            let mut event = v.clone();
+            event["image"] = json!(format!("sha256:{:x}", Sha256::digest(image.as_bytes())));
+            event.to_string()
         } else {
             v.to_string()
         };
@@ -507,7 +531,14 @@ pub fn apply(db: &Database, actor: &str, action: &str, v: &Value, id: &str) -> R
                 move_stock(data, item, delta, kind, field(v, "reason")?, actor, None)?;
             }
             "item" if admin => save_item(data, v)?,
-            "product" if admin => save_product(data, v)?,
+            "product" if admin => save_product(data, v, image)?,
+            "product_active" if admin => {
+                let id = field(v, "id")?;
+                let active = v["active"].as_bool().ok_or_else(|| anyhow!("Estado inválido"))?;
+                let product = data.catalog.products.iter_mut().find(|p| p["id"] == id)
+                    .ok_or_else(|| anyhow!("Producto desconocido"))?;
+                product["active"] = json!(i64::from(active));
+            }
             "user" if admin => {
                 let name = field(v, "name")?;
                 let next = field(v, "role")?;

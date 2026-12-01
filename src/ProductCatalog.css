@@ -1,0 +1,228 @@
+.product-workspace-title {
+  margin-block: 22px 14px;
+  font-size: clamp(1.65rem, 3.1vw, 2rem);
+}
+
+.product-workspace.report-theme {
+  container: product-workspace / inline-size;
+  min-height: 0;
+}
+
+.product-workspace-grid,
+.product-editor-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.product-catalog-list,
+.product-editor,
+.product-fields,
+.product-recipe {
+  min-width: 0;
+}
+
+.product-catalog-list label {
+  margin-block-start: 12px;
+}
+.product-catalog-list .report-muted {
+  margin-block: 6px;
+}
+.product-workspace h2,
+.product-workspace h3 {
+  margin: 0;
+}
+.product-workspace h2 {
+  font-size: 1.12rem;
+}
+.product-workspace h3 {
+  font-size: 1rem;
+}
+
+.product-catalog-rows,
+.product-recipe-rows {
+  margin: 0;
+  padding: 3px;
+  list-style: none;
+  overflow: auto;
+  scrollbar-color: var(--report-control) var(--report-panel);
+}
+
+.product-catalog-rows {
+  display: grid;
+  gap: 5px;
+  max-block-size: clamp(12rem, 59dvh, 36rem);
+}
+
+.product-workspace.report-theme .product-catalog-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 6px;
+  text-align: start;
+  border-color: var(--report-line);
+}
+
+.product-workspace .product-catalog-row[aria-current="true"] {
+  background: #ebf0e9;
+  border-color: var(--green);
+  box-shadow: inset 3px 0 var(--green);
+}
+
+.product-catalog-row img,
+.product-photo-frame img {
+  display: block;
+  object-fit: cover;
+  border-radius: 6px;
+  background: var(--report-raised);
+}
+
+.product-catalog-name {
+  overflow-wrap: anywhere;
+}
+.product-catalog-name small,
+.product-catalog-price small {
+  display: block;
+  color: var(--report-muted);
+}
+.product-catalog-price {
+  white-space: nowrap;
+  text-align: end;
+}
+
+.product-editor {
+  container: product-editor / inline-size;
+}
+.product-workspace .product-back {
+  margin-inline-start: auto;
+}
+.product-fields-grid {
+  margin-block: 10px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(7.5rem, 100%), 1fr));
+  gap: 8px 10px;
+}
+
+.product-workspace label {
+  font-size: 0.875rem;
+}
+.product-fields-grid input,
+.product-fields-grid select {
+  min-height: 36px;
+}
+.product-photo {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  border-block-start: 1px solid var(--report-line);
+  padding-block-start: 10px;
+}
+.product-photo-frame {
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--report-raised);
+}
+.product-photo-controls {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  min-width: 0;
+}
+.product-photo-controls label {
+  width: 100%;
+}
+.product-recipe p {
+  margin-block: 5px 8px;
+}
+.product-recipe-rows {
+  max-block-size: 15rem;
+}
+.product-recipe-rows li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 5px;
+  padding-block: 4px;
+  border-block-end: 1px solid var(--report-line);
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+}
+.product-recipe-quantity {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+}
+.product-recipe-quantity input {
+  width: 4.25rem;
+  min-height: 33px;
+  padding: 3px 5px;
+}
+.product-recipe-quantity span {
+  min-width: 18px;
+}
+.product-workspace .product-add {
+  margin-block-start: 6px;
+}
+.product-recipe .inventory-article-search {
+  margin-block-start: 6px;
+}
+.product-recipe .inventory-article-results {
+  max-block-size: 14rem;
+  overflow: auto;
+}
+.product-validation {
+  color: var(--report-red);
+}
+.product-save {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  justify-content: end;
+  padding-block: 10px;
+  background: var(--report-bg);
+}
+
+@container product-workspace (min-width: 700px) {
+  .product-workspace-grid {
+    grid-template-columns: minmax(14rem, 0.47fr) minmax(0, 1fr);
+  }
+  .product-workspace.report-theme button.product-back.report-action {
+    display: none;
+  }
+}
+
+@container product-editor (min-width: 610px) {
+  .product-editor-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .product-editor-grid {
+    animation: product-editor-in 180ms ease-out;
+  }
+  .product-photo-frame img {
+    animation: product-photo-in 220ms ease-out;
+  }
+}
+
+@keyframes product-editor-in {
+  from {
+    opacity: 0.72;
+  }
+}
+
+@keyframes product-photo-in {
+  from {
+    opacity: 0.5;
+    transform: scale(1.035);
+  }
+}

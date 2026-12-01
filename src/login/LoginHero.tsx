@@ -64,13 +64,7 @@ export function LoginHero() {
           onError={() => setFailed(true)}
         />
       </div>
-      <strong>
-        CADA TAZA.
-        <br />
-        CADA VENTA.
-        <br />
-        BAJO CONTROL.
-      </strong>
+      <strong>Hay un silencio antes del primer sorbo</strong>
     </div>
   );
 }
