@@ -39,6 +39,8 @@ El ejecutable queda en `src-tauri/target/release/sigcafe.exe` y el instalador en
 
 ## Configurar MongoDB y la sincronización
 
+El backend carga el archivo `.env` de la raíz si existe. Las variables ya definidas en el proceso tienen prioridad. Para usar la base ClusterZ, guarda la URI en `MONGODB_URI` y agrega `MONGODB_DB=ClusterZ` en ese archivo. Verifica el arranque con `Invoke-RestMethod http://127.0.0.1:3000/health`. La respuesta debe indicar `storage` con valor `mongodb`.
+
 Usa un despliegue MongoDB que admita transacciones (por ejemplo, Atlas o un conjunto de réplicas). Define las siguientes variables en el entorno de los procesos antes de iniciarlos. Guarda las credenciales fuera del repositorio.
 
 | Proceso | Variable | Valor |

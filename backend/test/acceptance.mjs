@@ -16,7 +16,7 @@ const env = {
   PORT: port,
   HOST: "127.0.0.1",
   MONGODB_URI: process.env.SIGCAFE_TEST_MONGODB_URI,
-  MONGODB_DB: "sigcafe_test_" + box.replaceAll("-", ""),
+  MONGODB_DB: "sc_t_" + box.replaceAll("-", ""),
   SIGCAFE_CREDENTIALS: JSON.stringify(credentials),
 };
 const api = spawn(process.execPath, ["backend/dist/server.js"], {

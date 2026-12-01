@@ -4,6 +4,10 @@ import { connect, SyncConflict, type Packet } from "./storage.js";
 import { resolve } from "node:path";
 import { existsSync } from "node:fs";
 import { createHash, timingSafeEqual } from "node:crypto";
+import { loadEnvFile } from "node:process";
+
+const envFile = new URL("../../.env", import.meta.url);
+if (existsSync(envFile)) loadEnvFile(envFile);
 
 type Credential = {
   token: string;
