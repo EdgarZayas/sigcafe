@@ -2,6 +2,46 @@
   min-height: 0;
 }
 
+.inventory-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-block-end: 14px;
+}
+
+.inventory.report-theme button.inventory-filter {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--report-control);
+  border-radius: 14px;
+  background: var(--report-panel);
+  color: var(--report-text);
+  text-align: start;
+}
+
+.inventory.report-theme button.inventory-filter:hover {
+  background: var(--report-raised);
+}
+
+.inventory.report-theme button.inventory-filter[aria-pressed="true"] {
+  background: #ebf0e9;
+  border-color: var(--green);
+  box-shadow: inset 0 -3px var(--green);
+}
+
+.inventory-filter strong {
+  font:
+    750 1.65rem / 1.15 "Manrope Variable",
+    sans-serif;
+}
+
+.inventory-filter small {
+  color: var(--report-muted);
+}
+
 .inventory-layout {
   display: grid;
   gap: 14px;
@@ -78,8 +118,123 @@
   font-weight: 750;
 }
 
+.inventory-movement-form,
+.inventory-article-search {
+  display: grid;
+  gap: 12px;
+  max-inline-size: 38rem;
+  margin-block-start: 14px;
+}
+
+.inventory-article-search {
+  gap: 5px;
+}
+
+.inventory-article-card,
+.inventory-movement-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--report-line);
+  border-radius: 8px;
+  background: var(--report-raised);
+}
+
+.inventory-article-card small,
+.inventory-article-results small,
+.inventory-movement-preview span {
+  display: block;
+  color: var(--report-muted);
+  font-size: 0.8125rem;
+}
+
+.inventory-article-results {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 4px;
+  border: 1px solid var(--report-line);
+  border-radius: 8px;
+}
+
+.inventory-article-results li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 10px;
+  min-block-size: 48px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.inventory-article-results li:is(:hover, [aria-selected="true"]) {
+  background: var(--report-raised);
+}
+
+.inventory-article-results li[aria-selected="true"] {
+  outline: 1px solid var(--report-control);
+}
+
+.inventory-article-results li b {
+  white-space: nowrap;
+  color: var(--green);
+}
+
+.inventory-kind legend {
+  margin-block-end: 5px;
+  padding: 0;
+  font-weight: 650;
+}
+
+.inventory-kind > div,
+.inventory-kind label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.inventory-kind label {
+  min-block-size: 42px;
+  padding: 6px 10px;
+  border: 1px solid var(--report-control);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.inventory-kind label:has(:checked) {
+  border-color: var(--green);
+  background: #ebf0e9;
+  color: var(--green);
+}
+
+.inventory.report-theme .inventory-kind input[type="radio"] {
+  width: 1rem;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--green);
+}
+
+.inventory-movement-form > .primary {
+  justify-self: start;
+}
+
 @media (max-width: 900px) {
   .inventory-layout[data-detail="true"] {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .inventory-filters {
+    gap: 6px;
+  }
+
+  .inventory.report-theme button.inventory-filter {
+    padding: 9px;
+    font-size: 0.875rem;
   }
 }

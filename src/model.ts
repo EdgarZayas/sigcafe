@@ -122,5 +122,8 @@ export function shiftDifference(shift: Shift) {
     : null;
 }
 
-export const imagePath = (p: Product) =>
-  "/media/productos/" + encodeURIComponent(p.image) + ".webp";
+export const localProductImagePrefix = "data:image/webp;base64,";
+export const imagePath = (p: Pick<Product, "image">) =>
+  p.image.startsWith(localProductImagePrefix)
+    ? p.image
+    : "/media/productos/" + encodeURIComponent(p.image) + ".webp";
