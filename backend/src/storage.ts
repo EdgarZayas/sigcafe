@@ -50,7 +50,6 @@ export async function connect(uri: string, database?: string) {
   const parts = db.collection<ReportPart>("register_report_parts");
   const users = db.collection<CloudUser>("register_users");
   const sessions = db.collection<LoginSession>("register_sessions");
-  const bootstraps = db.collection<{ _id: string; userKey: string; createdAt: Date }>("register_bootstraps");
   const states = db.collection<{ _id: string; value: Record<string, unknown> }>("register_states");
   const reportChanges = reports.watch([], { fullDocument: "updateLookup" });
   const subscribers = new Map<string, Set<(version: number) => void>>();
@@ -115,7 +114,6 @@ export async function connect(uri: string, database?: string) {
       "register_reports",
       "register_users",
       "register_sessions",
-      "register_bootstraps",
       "register_states",
     ].map(ensureCollection));
   } catch (error) {
@@ -153,31 +151,6 @@ export async function connect(uri: string, database?: string) {
     async listUserBoxes() {
       return users.distinct("box", { role: { $in: ["Encargado", "Administrador"] } });
     },
-    async bootstrapAdmin(box: string, name: string, password: string) {
-      if (!validPassword(password)) throw new Error("Usa al menos diez caracteres");
-      const normalizedName = name.trim().toLowerCase();
-      if (!normalizedName || name.trim().length > 128) throw new Error("Nombre de usuario inválido");
-      try {
-        return await client.withSession(session => session.withTransaction(async () => {
-          const options = { session };
-          const pending = await bootstraps.findOne({ _id: box }, options);
-          if (pending) {
-            if (pending.userKey === normalizedName)
-              return { box, user: name.trim(), role: "Administrador" as const };
-            throw new SyncConflict("La activación inicial de esta caja ya está reservada.");
-          }
-          const existing = await users.find({ box }, options).toArray();
-          if (existing.length || await reports.findOne({ _id: box }, options))
-            throw new SyncConflict("La caja ya tiene cuentas en la nube; inicia sesión o contacta al administrador.");
-          await bootstraps.insertOne({ _id: box, userKey: normalizedName, createdAt: new Date() }, options);
-          return { box, user: name.trim(), role: "Administrador" as const };
-        }, transactionOptions));
-      } catch (error) {
-        if (error instanceof MongoServerError && error.code === 11000)
-          throw new SyncConflict("La activación inicial ya se realizó; inicia sesión con la cuenta administradora.");
-        throw error;
-      }
-    },
     async login(box: string, name: string, password: string) {
       const normalizedName = name.trim().toLowerCase();
       const user = await users.findOne({ _id: `${box}:${normalizedName}` });
@@ -198,17 +171,6 @@ export async function connect(uri: string, database?: string) {
         expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
       });
       return { token, box, user: user.name, role: user.role };
-    },
-    async verifyUser(box: string, name: string, password: string) {
-      const normalizedName = name.trim().toLowerCase();
-      const user = await users.findOne({ _id: `${box}:${normalizedName}` });
-      if (!user) return null;
-      try {
-        if (!(await argon2.verify(user.hash, password))) return null;
-      } catch {
-        return null;
-      }
-      return { box, user: user.name, role: user.role };
     },
     async session(token?: string) {
       if (!token) return null;
@@ -331,16 +293,6 @@ export async function connect(uri: string, database?: string) {
           await client.withSession((session) => session.withTransaction(async () => {
             const options = { session };
             const current = await reports.findOne({ _id: box }, options);
-            const bootstrap = current
-              ? null
-              : await bootstraps.findOne({ _id: box }, options);
-            if (bootstrap) {
-              const initialAdmin = packet.users?.find(user =>
-                user.name.trim().toLowerCase() === bootstrap.userKey && user.role === "Administrador",
-              );
-              if (!initialAdmin)
-                throw new SyncConflict("El primer envío debe incluir la cuenta administradora autorizada.");
-            }
             let lastSequence = current?.version ?? 0;
             if (current && packet.events.some(event => event.seq <= current.version)) {
               let state = await readState(box, session);
@@ -431,7 +383,6 @@ export async function connect(uri: string, database?: string) {
               lastSequence = Math.max(lastSequence, record.seq);
             }
             await updateUsers(box, packet.users, session);
-            if (bootstrap) await bootstraps.deleteOne({ _id: box }, options);
             if (packet.state) {
               const syncedState = {
                 ...packet.state,

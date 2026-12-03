@@ -6,21 +6,23 @@ use anyhow::{ensure, Result};
 use redb::Database;
 use reqwest::blocking::Client;
 use serde_json::{json, Value};
-use std::{
-    io::{BufRead, BufReader},
-    path::PathBuf,
-    thread,
-    time::Duration,
-};
+use std::{path::PathBuf, time::Duration};
 use uuid::Uuid;
 
-pub fn is_configured() -> bool {
-    ["SIGCAFE_API", "SIGCAFE_BOX_TOKEN"].iter().all(|key| {
-        std::env::var(key).is_ok_and(|value| !value.trim().is_empty())
-    })
+pub fn api_configured() -> bool {
+    std::env::var("SIGCAFE_API").is_ok_and(|value| !value.trim().is_empty())
 }
 
-pub fn initialize(db: &Database) -> Result<bool> {
+pub fn list_user_boxes() -> Result<Vec<String>> {
+    let (endpoint, client) = api_connection()?;
+    let response = client.get(endpoint.join("/api/auth/boxes")?).send()?;
+    if !response.status().is_success() {
+        anyhow::bail!("No se pudieron consultar las cajas de la nube");
+    }
+    Ok(response.json()?)
+}
+
+pub fn initialize(db: &Database, token: &str, expected_box: &str) -> Result<bool> {
     let local = storage::read(db)?;
     let pristine = local.users.is_empty()
         && local.queue.is_empty()
@@ -30,74 +32,30 @@ pub fn initialize(db: &Database) -> Result<bool> {
         && local.operations.movements.is_empty()
         && local.operations.withdrawals.is_empty()
         && local.operations.refunds.is_empty();
-    if !pristine || !is_configured() {
+    if !pristine {
         return Ok(false);
     }
-    let (endpoint, token, client) = connection()?;
-    let version = fetch_version(&client, &endpoint, &token)?;
+    let (endpoint, client) = api_connection()?;
+    let version = fetch_version(&client, &endpoint, token)?;
     if version["exists"] != true || version["ready"] != true {
         return Ok(false);
     }
-    let snapshot = fetch_snapshot(&client, &endpoint, &token)?
+    let snapshot = fetch_snapshot(&client, &endpoint, token)?
         .ok_or_else(|| anyhow::anyhow!("La copia central no está disponible"))?;
-    let box_id = version["box"].as_str()
-        .ok_or_else(|| anyhow::anyhow!("La caja no está autorizada"))?;
-    ensure!(snapshot["box"] == box_id, "La credencial apunta a otra caja");
+    let box_id = version["box"].as_str().ok_or_else(|| anyhow::anyhow!("Caja inválida"))?;
+    ensure!(box_id == expected_box && snapshot["box"] == expected_box, "La cuenta pertenece a otra caja");
     apply_cloud_inner(db, &snapshot, true)?;
     Ok(true)
 }
 
-pub fn provision_admin(args: &Value) -> Result<String> {
+pub fn verify_desktop_user(args: &Value) -> Result<Option<(String, String, String, String)>> {
+    let box_id = store::field(args, "box")?;
     let name = store::field(args, "name")?;
     let password = store::field(args, "password")?;
-    let (endpoint, token, client) = connection()?;
-    let response = client
-        .post(endpoint.join("/api/auth/bootstrap")?)
-        .bearer_auth(token)
-        .json(&json!({"name":name,"password":password}))
-        .send()?;
-    if !response.status().is_success() {
-        let status = response.status();
-        let body: Value = response.json().unwrap_or(Value::Null);
-        anyhow::bail!(body["error"].as_str().map(str::to_owned)
-            .unwrap_or_else(|| format!("No se pudo activar la caja ({status})")));
-    }
-    let result: Value = response.json()?;
-    ensure!(
-        result["role"] == "Administrador"
-            && result["user"].as_str() == Some(name)
-            && result["box"].as_str().is_some_and(|box_id| !box_id.is_empty()),
-        "Respuesta de activación inválida"
-    );
-    Ok(result["box"].as_str().unwrap().to_owned())
-}
-
-pub fn desktop_has_users() -> Result<bool> {
-    let (endpoint, token, client) = connection()?;
-    let response = client
-        .get(endpoint.join("/api/auth/desktop-status")?)
-        .bearer_auth(token)
-        .send()?;
-    if !response.status().is_success() {
-        let status = response.status();
-        let body: Value = response.json().unwrap_or(Value::Null);
-        anyhow::bail!(body["error"].as_str().map(str::to_owned)
-            .unwrap_or_else(|| format!("No se pudo verificar la caja ({status})")));
-    }
-    let result: Value = response.json()?;
-    ensure!(result["box"].as_str().is_some_and(|box_id| !box_id.is_empty()), "Caja no autorizada");
-    result["hasUsers"].as_bool()
-        .ok_or_else(|| anyhow::anyhow!("Estado de cuentas inválido"))
-}
-
-pub fn verify_desktop_user(args: &Value) -> Result<Option<(String, String, String)>> {
-    let name = store::field(args, "name")?;
-    let password = store::field(args, "password")?;
-    let (endpoint, token, client) = connection()?;
+    let (endpoint, client) = api_connection()?;
     let response = client
         .post(endpoint.join("/api/auth/desktop-login")?)
-        .bearer_auth(token)
-        .json(&json!({"name":name,"password":password}))
+        .json(&json!({"box":box_id,"name":name,"password":password}))
         .send()?;
     if response.status() == reqwest::StatusCode::UNAUTHORIZED {
         return Ok(None);
@@ -115,7 +73,9 @@ pub fn verify_desktop_user(args: &Value) -> Result<Option<(String, String, Strin
         .ok_or_else(|| anyhow::anyhow!("Usuario inválido en la respuesta"))?.to_owned();
     let role = result["role"].as_str().filter(|value| ["Cajero", "Encargado", "Administrador"].contains(value))
         .ok_or_else(|| anyhow::anyhow!("Permiso inválido en la respuesta"))?.to_owned();
-    Ok(Some((box_id, user, role)))
+    let session = result["sessionToken"].as_str().filter(|value| !value.is_empty())
+        .ok_or_else(|| anyhow::anyhow!("Sesión inválida en la respuesta"))?.to_owned();
+    Ok(Some((box_id, user, role, session)))
 }
 
 pub fn is_network_unavailable(error: &anyhow::Error) -> bool {
@@ -123,56 +83,6 @@ pub fn is_network_unavailable(error: &anyhow::Error) -> bool {
         cause.downcast_ref::<reqwest::Error>()
             .is_some_and(|request| request.is_connect() || request.is_timeout())
     })
-}
-
-pub fn watch_updates(app: tauri::AppHandle) {
-    if !is_configured() {
-        return;
-    }
-    thread::spawn(move || loop {
-        let result = (|| -> Result<()> {
-            let url = std::env::var("SIGCAFE_API")
-                .map_err(|_| anyhow::anyhow!("Sin conexión central configurada"))?;
-            let endpoint = reqwest::Url::parse(&url)?;
-            ensure!(
-                endpoint.scheme() == "https"
-                    || (endpoint.scheme() == "http"
-                        && matches!(endpoint.host_str(), Some("localhost" | "127.0.0.1"))),
-                "Se requiere HTTPS"
-            );
-            let token = std::env::var("SIGCAFE_BOX_TOKEN")
-                .map_err(|_| anyhow::anyhow!("Falta la credencial de caja"))?;
-            let client = Client::builder()
-                .timeout(None)
-                .connect_timeout(Duration::from_secs(12))
-                .redirect(reqwest::redirect::Policy::none())
-                .build()?;
-            let response = client
-                .get(endpoint.join("/api/updates")?)
-                .bearer_auth(token)
-                .send()?;
-            ensure!(response.status().is_success(), "Avisos centrales no disponibles");
-            let mut stream = BufReader::new(response);
-            let mut line = String::new();
-            let mut changed = false;
-            loop {
-                line.clear();
-                if stream.read_line(&mut line)? == 0 {
-                    break;
-                }
-                if line.starts_with("event: changed") {
-                    changed = true;
-                } else if line.trim().is_empty() && changed {
-                    let _ = tauri::Emitter::emit(&app, "cloud-changed", ());
-                    changed = false;
-                }
-            }
-            Ok(())
-        })();
-        if result.is_err() {
-            thread::sleep(Duration::from_secs(5));
-        }
-    });
 }
 
 pub fn apply_cloud(db: &Database, source: &Value) -> Result<()> {
@@ -270,8 +180,8 @@ fn apply_cloud_inner(db: &Database, source: &Value, adopt_box: bool) -> Result<(
     })
 }
 
-pub fn send(db: &Database) -> Result<Value> {
-    let (endpoint, token, client) = connection()?;
+pub fn send(db: &Database, token: &str) -> Result<Value> {
+    let (endpoint, client) = api_connection()?;
     let initial = storage::read(db)?;
     let has_pending = initial.queue.iter().any(|event| event["sent"].is_null());
     let local_version = initial.queue.last().and_then(|event| event["seq"].as_i64()).unwrap_or(0);
@@ -379,12 +289,12 @@ pub fn send(db: &Database) -> Result<Value> {
         })?;
     }
     if storage::read(db)?.queue.iter().all(|event| !event["sent"].is_null()) {
-        let _ = pull(db)?;
+        let _ = pull(db, token)?;
     }
     Ok(response)
 }
 
-fn connection() -> Result<(reqwest::Url, String, Client)> {
+fn api_connection() -> Result<(reqwest::Url, Client)> {
     let url = std::env::var("SIGCAFE_API")
         .map_err(|_| anyhow::anyhow!("Sin conexión central configurada"))?;
     let endpoint = reqwest::Url::parse(&url)?;
@@ -394,17 +304,15 @@ fn connection() -> Result<(reqwest::Url, String, Client)> {
                 && matches!(endpoint.host_str(), Some("localhost" | "127.0.0.1"))),
         "Se requiere HTTPS"
     );
-    let token = std::env::var("SIGCAFE_BOX_TOKEN")
-        .map_err(|_| anyhow::anyhow!("Falta la credencial de caja"))?;
     let client = Client::builder()
         .timeout(Duration::from_secs(12))
         .redirect(reqwest::redirect::Policy::none())
         .build()?;
-    Ok((endpoint, token, client))
+    Ok((endpoint, client))
 }
 
-fn pull(db: &Database) -> Result<bool> {
-    let (endpoint, token, client) = connection()?;
+fn pull(db: &Database, token: &str) -> Result<bool> {
+    let (endpoint, client) = api_connection()?;
     let current = storage::read(db)?;
     ensure!(
         current.queue.iter().all(|event| !event["sent"].is_null()),

@@ -8,6 +8,7 @@ fn acceptance() -> Result<()> {
     let register = Register {
         db: Arc::new(storage::open(&path)?),
         user: Mutex::new(None),
+        cloud_session: Mutex::new(None),
     };
     let run = |a: &str, v: Value| dispatch(&register, a, v, &Uuid::new_v4().to_string());
     let pw = Uuid::new_v4().to_string();
@@ -72,6 +73,7 @@ fn acceptance() -> Result<()> {
     let reboot = Register {
         db: Arc::new(storage::open(&path)?),
         user: Mutex::new(None),
+        cloud_session: Mutex::new(None),
     };
     let persisted = dispatch(&reboot, "login", json!({"name":"admin","password":pw}), "")?;
     assert_eq!(persisted["lines"], result["lines"]);
@@ -83,6 +85,7 @@ fn acceptance() -> Result<()> {
     let replacement = Register {
         db: Arc::new(storage::open(&replacement_dir)?),
         user: Mutex::new(None),
+        cloud_session: Mutex::new(None),
     };
     let restored = dispatch(
         &replacement,

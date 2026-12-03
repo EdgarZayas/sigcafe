@@ -61,6 +61,18 @@ const server = Fastify({
 });
 await server.register(cookie);
 server.addHook("onClose", async () => { await db?.close(); });
+const bearerToken = (authorization?: string) =>
+  authorization?.startsWith("Bearer ") ? authorization.slice(7) : undefined;
+async function authenticated(req: { headers: { authorization?: string }; cookies: { sigcafe_session?: string } }) {
+  const service = identity(req.headers.authorization);
+  if (service) return service;
+  return db?.session(bearerToken(req.headers.authorization) ?? req.cookies.sigcafe_session);
+}
+async function desktopAuth(req: { headers: { authorization?: string }; cookies: { sigcafe_session?: string } }) {
+  const service = identity(req.headers.authorization);
+  if (service) return service.role === "Caja" ? service : undefined;
+  return db?.session(bearerToken(req.headers.authorization) ?? req.cookies.sigcafe_session);
+}
 server.get("/health", async () => ({
   status: "ok",
   storage: db ? "mongodb" : "sin configurar",
@@ -69,41 +81,16 @@ server.get("/api/auth/status", async () => ({
   setup: db ? !(await db.hasUsers()) : true,
 }));
 server.get("/api/auth/boxes", async () => db?.listUserBoxes() ?? []);
-server.get("/api/auth/desktop-status", async (req, res) => {
-  const auth = identity(req.headers.authorization);
-  if (!auth || auth.role !== "Caja" || !auth.box)
-    return res.code(403).send({ error: "Caja sin autorización" });
+server.post<{ Body: { box: string; name: string; password: string } }>("/api/auth/desktop-login", async (req, res) => {
   if (!db) return res.code(503).send({ error: "MongoDB sin configurar" });
-  return { box: auth.box, hasUsers: await db.hasUsers(auth.box) };
-});
-server.post<{ Body: { name: string; password: string } }>("/api/auth/bootstrap", async (req, res) => {
-  const auth = identity(req.headers.authorization);
-  if (!auth || auth.role !== "Caja" || !auth.box)
-    return res.code(403).send({ error: "Se requiere una caja autorizada para la activación inicial" });
-  if (!db) return res.code(503).send({ error: "MongoDB sin configurar" });
-  const { name, password } = req.body ?? {};
-  if (typeof name !== "string" || !name.trim() || name.trim().length > 128 ||
+  const { box, name, password } = req.body ?? {};
+  if (typeof box !== "string" || !box || box.length > 256 ||
+      typeof name !== "string" || !name.trim() || name.trim().length > 128 ||
       typeof password !== "string" || Array.from(password).length > 1024)
-    return res.code(400).send({ error: "Usuario y contraseña requeridos" });
-  try {
-    return await db.bootstrapAdmin(auth.box, name, password);
-  } catch (error) {
-    if (error instanceof SyncConflict) return res.code(409).send({ error: error.message });
-    return res.code(400).send({ error: error instanceof Error ? error.message : "No se pudo activar la caja" });
-  }
-});
-server.post<{ Body: { name: string; password: string } }>("/api/auth/desktop-login", async (req, res) => {
-  const auth = identity(req.headers.authorization);
-  if (!auth || auth.role !== "Caja" || !auth.box)
-    return res.code(403).send({ error: "Caja sin autorización" });
-  if (!db) return res.code(503).send({ error: "MongoDB sin configurar" });
-  const { name, password } = req.body ?? {};
-  if (typeof name !== "string" || !name.trim() || name.trim().length > 128 ||
-      typeof password !== "string" || Array.from(password).length > 1024)
-    return res.code(400).send({ error: "Usuario y contraseña requeridos" });
-  const user = await db.verifyUser(auth.box, name, password);
-  if (!user) return res.code(401).send({ error: "Usuario o contraseña incorrectos" });
-  return user;
+    return res.code(400).send({ error: "Caja, usuario y contraseña requeridos" });
+  const session = await db.login(box, name, password);
+  if (!session) return res.code(401).send({ error: "Usuario o contraseña incorrectos" });
+  return { box: session.box, user: session.user, role: session.role, sessionToken: session.token };
 });
 server.post<{ Body: { box: string; name: string; password: string } }>("/api/auth/login", async (req, res) => {
   if (!db) return res.code(503).send({ error: "MongoDB sin configurar" });
@@ -133,19 +120,17 @@ server.get("/api/state", async (req, res) => {
   return projectState(state as RegisterState, session.user, session.role as Role);
 });
 server.get("/api/version", async (req, res) => {
-  const bearer = identity(req.headers.authorization);
-  const session = bearer ? null : await db?.session(req.cookies.sigcafe_session);
-  const auth = bearer ?? session;
-  if (!auth || typeof auth.box !== "string" || (bearer && bearer.role !== "Caja"))
+  const auth = await desktopAuth(req);
+  if (!auth || typeof auth.box !== "string")
     return res.code(401).send({ error: "Acceso denegado" });
   if (!db) return res.code(503).send({ error: "MongoDB sin configurar" });
   res.header("Cache-Control", "no-store");
   return { box: auth.box, ...await db.version(auth.box) };
 });
 server.get("/api/updates", async (req, reply) => {
-  const bearer = identity(req.headers.authorization);
-  const session = bearer ? null : await db?.session(req.cookies.sigcafe_session);
-  const box = bearer?.role === "Caja" ? bearer.box : session?.box;
+  const service = identity(req.headers.authorization);
+  const auth = await desktopAuth(req);
+  const box = auth?.box;
   if (!box) return reply.code(401).send({ error: "Inicia sesión" });
   if (!db) return reply.code(503).send({ error: "MongoDB sin configurar" });
   reply.hijack();
@@ -182,10 +167,10 @@ server.get("/api/updates", async (req, reply) => {
   let checkingSession = false;
   keepAlive = setInterval(async () => {
     if (closed || checkingSession) return;
-    if (bearer) { response.write(": keep-alive\n\n"); return; }
+    if (service) { response.write(": keep-alive\n\n"); return; }
     checkingSession = true;
     try {
-      const active = await db.session(req.cookies.sigcafe_session);
+      const active = await db.session(bearerToken(req.headers.authorization) ?? req.cookies.sigcafe_session);
       if (!active || active.box !== box) {
         response.write("event: session-expired\ndata: {}\n\n");
         cleanup();
@@ -224,7 +209,7 @@ server.post<{ Body: { action: string; args: Row; id: string } }>("/api/operate",
   }
 });
 server.post("/api/auth/logout", async (req, res) => {
-  await db?.logout(req.cookies.sigcafe_session);
+  await db?.logout(bearerToken(req.headers.authorization) ?? req.cookies.sigcafe_session);
   res.clearCookie("sigcafe_session", {
     path: "/", sameSite: "strict", secure: process.env.NODE_ENV === "production",
   });
@@ -233,9 +218,8 @@ server.post("/api/auth/logout", async (req, res) => {
 server.post<{ Body: { box: string; version: number; users?: Packet["users"]; state?: Packet["state"] } }>(
   "/api/heartbeat",
   async (req, res) => {
-    const auth = identity(req.headers.authorization),
-      p = req.body;
-    if (auth?.role !== "Caja" || auth.box !== p?.box)
+    const auth = await desktopAuth(req), p = req.body;
+    if (!auth?.box || auth.box !== p?.box)
       return res.code(403).send({ error: "Acceso denegado" });
     if (!db) return res.code(503).send({ error: "MongoDB sin configurar" });
     if (!Number.isSafeInteger(p.version) || p.version < 0 ||
@@ -250,9 +234,9 @@ server.post<{ Body: { box: string; version: number; users?: Packet["users"]; sta
   },
 );
 server.get("/api/pull", async (req, res) => {
-  const auth = identity(req.headers.authorization);
-  if (!auth || auth.role !== "Caja" || !auth.box)
-    return res.code(403).send({ error: "Caja sin autorización" });
+  const auth = await desktopAuth(req);
+  if (!auth?.box)
+    return res.code(401).send({ error: "Inicia sesión" });
   if (!db) return res.code(503).send({ error: "MongoDB sin configurar" });
   const snapshot = await db.cloudSnapshot(auth.box);
   if (!snapshot) return res.code(404).send({ error: "La caja aún no tiene una copia central" });
@@ -260,9 +244,8 @@ server.get("/api/pull", async (req, res) => {
   return snapshot;
 });
 server.post<{ Body: Packet }>("/api/sync", async (req, res) => {
-  const auth = identity(req.headers.authorization),
-    p = req.body;
-  if (!auth || auth.role !== "Caja" || auth.box !== p?.box)
+  const auth = await desktopAuth(req), p = req.body;
+  if (!auth?.box || auth.box !== p?.box)
     return res.code(403).send({ error: "Caja sin autorización" });
   if (!db) return res.code(503).send({ error: "MongoDB sin configurar" });
   if (
@@ -298,14 +281,12 @@ server.post<{ Body: Packet }>("/api/sync", async (req, res) => {
   }
 });
 server.get("/api/reports", async (req, res) => {
-  const bearer = identity(req.headers.authorization);
-  const session = bearer ? null : await db?.session(req.cookies.sigcafe_session);
-  const auth = bearer ?? session;
+  const auth = await authenticated(req);
   if (!auth || !["Encargado", "Administrador"].includes(auth.role))
     return res.code(403).send({ error: "Consulta sin autorización" });
   if (!db) return res.code(503).send({ error: "MongoDB sin configurar" });
   res.header("Cache-Control", "no-store");
-  return db.listReports(session && !bearer ? session.box : undefined);
+  return db.listReports(auth.role === "Caja" ? undefined : auth.box);
 });
 const ui = resolve(import.meta.dirname, "../../dist");
 if (existsSync(ui)) {

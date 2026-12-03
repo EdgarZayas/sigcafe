@@ -14,6 +14,7 @@ use tauri::Manager;
 struct Register {
     db: Arc<Database>,
     user: Mutex<Option<String>>,
+    cloud_session: Mutex<Option<String>>,
 }
 
 fn dispatch(register: &Register, action: &str, args: Value, id: &str) -> Result<Value> {
@@ -60,38 +61,31 @@ fn operate(
     id: String,
 ) -> Result<Value, String> {
     if action == "status" {
-        let local_setup = storage::read(&register.db)
-            .map_err(|e| e.to_string())?.users.is_empty();
-        let mut setup = local_setup;
-        let mut cloud_error = None;
-        if local_setup && cloud::is_configured() {
-            match cloud::desktop_has_users() {
-                Ok(has_users) => setup = !has_users,
-                Err(error) => cloud_error = Some(error.to_string()),
-            }
+        let local = storage::read(&register.db).map_err(|e| e.to_string())?;
+        let mut boxes = if cloud::api_configured() {
+            cloud::list_user_boxes().unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        if !local.users.is_empty() && !boxes.iter().any(|box_id| box_id == local.box_id()) {
+            boxes.push(local.box_id().to_owned());
         }
         let mut result = dispatch(&register, &action, args, &id).map_err(|e| e.to_string())?;
-        result["setup"] = json!(setup);
-        result["cloudReady"] = json!(cloud::is_configured());
-        if let Some(error) = cloud_error {
-            result["cloudError"] = json!(error);
-        }
+        result["setup"] = json!(local.users.is_empty() && boxes.is_empty());
+        result["boxes"] = json!(boxes);
+        result["cloudReady"] = json!(cloud::api_configured());
         return Ok(result);
     }
     if action == "setup" {
-        let local = storage::read(&register.db).map_err(|e| e.to_string())?;
-        if !local.users.is_empty() {
-            return Err("La caja ya está configurada".into());
-        }
-        let box_id = cloud::provision_admin(&args).map_err(|e| e.to_string())?;
-        args["box"] = json!(box_id);
+        return Err("Las cuentas se administran desde el portal web".into());
     }
-    if action == "login" && cloud::is_configured() {
+    if action == "login" && cloud::api_configured() {
         match cloud::verify_desktop_user(&args) {
-            Ok(Some((box_id, user, role))) => {
+            Ok(Some((box_id, user, role, session))) => {
                 let local = storage::read(&register.db).map_err(|e| e.to_string())?;
                 let was_empty = local.users.is_empty();
-                let initialized = cloud::initialize(&register.db).map_err(|e| e.to_string())?;
+                let initialized = cloud::initialize(&register.db, &session, &box_id)
+                    .map_err(|e| e.to_string())?;
                 let local = storage::read(&register.db).map_err(|e| e.to_string())?;
                 if was_empty && !initialized {
                     return Err("La caja todavía no tiene datos sincronizados en la nube".into());
@@ -102,13 +96,18 @@ fn operate(
                 args["name"] = json!(user);
                 store::cache_verified_user(&register.db, &args, &user, &role)
                     .map_err(|e| e.to_string())?;
+                *register.cloud_session.lock().map_err(|e| e.to_string())? = Some(session);
             }
             Ok(None) => return Err("Usuario o contraseña incorrectos".into()),
             Err(error) if cloud::is_network_unavailable(&error) => {}
             Err(error) => return Err(error.to_string()),
         }
     }
-    dispatch(&register, &action, args, &id).map_err(|e| e.to_string())
+    let result = dispatch(&register, &action, args, &id).map_err(|e| e.to_string())?;
+    if action == "logout" {
+        *register.cloud_session.lock().map_err(|e| e.to_string())? = None;
+    }
+    Ok(result)
 }
 #[tauri::command]
 async fn synchronize(register: tauri::State<'_, Register>) -> Result<Value, String> {
@@ -119,7 +118,9 @@ async fn synchronize(register: tauri::State<'_, Register>) -> Result<Value, Stri
         }
     }
     let db = Arc::clone(&register.db);
-    tauri::async_runtime::spawn_blocking(move || cloud::send(&db).map_err(|e| e.to_string()))
+    let token = register.cloud_session.lock().map_err(|e| e.to_string())?
+        .clone().ok_or_else(|| "Inicia sesión con internet para sincronizar".to_owned())?;
+    tauri::async_runtime::spawn_blocking(move || cloud::send(&db, &token).map_err(|e| e.to_string()))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -132,10 +133,10 @@ pub fn run() {
                 .unwrap_or(app.path().app_local_data_dir()?);
             std::fs::create_dir_all(&dir)?;
             let db = Arc::new(storage::open(&dir)?);
-            cloud::watch_updates(app.handle().clone());
             app.manage(Register {
                 db,
                 user: Mutex::new(None),
+                cloud_session: Mutex::new(None),
             });
             Ok(())
         })
