@@ -126,6 +126,11 @@ async fn synchronize(register: tauri::State<'_, Register>) -> Result<Value, Stri
 }
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(debug_assertions)]
+    {
+        let env_file = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.env");
+        let _ = dotenvy::from_path(env_file);
+    }
     tauri::Builder::default()
         .setup(|app| {
             let dir = std::env::var_os("SIGCAFE_DATA_DIR")

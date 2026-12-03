@@ -1,0 +1,86 @@
+.cafe-easter-egg {
+  position: fixed;
+  z-index: 4;
+  right: clamp(8px, 2vw, 24px);
+  bottom: clamp(8px, 2vh, 24px);
+  width: clamp(104px, 16vw, 184px);
+  aspect-ratio: 1;
+  pointer-events: none;
+}
+
+.cafe-easter-egg__dog,
+.cafe-easter-egg__close {
+  position: absolute;
+  pointer-events: auto;
+  border: 0;
+  padding: 0;
+}
+
+.cafe-easter-egg__dog {
+  inset: 0;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  overflow: visible;
+  background: transparent;
+  rotate: 0deg;
+  scale: 1;
+  animation: cafe-dog-spin 9s linear infinite;
+}
+
+.cafe-easter-egg__dog:hover,
+.cafe-easter-egg__dog:active {
+  background: transparent;
+}
+
+.cafe-easter-egg__dog img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+}
+
+.cafe-easter-egg__dog.is-popping {
+  animation-name: cafe-dog-spin, cafe-dog-pop;
+  animation-duration: 9s, 460ms;
+  animation-timing-function: linear, cubic-bezier(0.2, 0.8, 0.2, 1.3);
+  animation-iteration-count: infinite, 1;
+}
+
+.cafe-easter-egg__close {
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  min-height: 30px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: white;
+  font-size: 21px;
+  line-height: 1;
+  box-shadow: 0 2px 8px #0003;
+}
+
+.cafe-easter-egg__close:hover {
+  background: var(--green);
+}
+
+@keyframes cafe-dog-spin {
+  to { rotate: 360deg; }
+}
+
+@keyframes cafe-dog-pop {
+  0% { scale: 1; }
+  45% { scale: 1.24; }
+  72% { scale: 0.96; }
+  100% { scale: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cafe-easter-egg__dog,
+  .cafe-easter-egg__dog.is-popping {
+    animation: none;
+  }
+}
