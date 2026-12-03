@@ -83,6 +83,7 @@ pub fn run() {
                 .unwrap_or(app.path().app_local_data_dir()?);
             std::fs::create_dir_all(&dir)?;
             let db = Arc::new(storage::open(&dir)?);
+            cloud::watch_updates(app.handle().clone());
             app.manage(Register {
                 db,
                 user: Mutex::new(None),

@@ -1,8 +1,8 @@
 # SIGCafe · Especificación funcional
 
-SIGCafe permitirá cobrar en una cafetería, cerrar turnos y explicar cómo cambia el inventario con cada venta, compra o merma. La caja deberá funcionar sin internet. El encargado podrá consultar en la nube la información que ya se haya sincronizado.
+SIGCafe permitirá cobrar en una cafetería, cerrar turnos y explicar cómo cambia el inventario con cada venta, compra o merma. La aplicación de escritorio deberá funcionar sin internet. La web ofrecerá los mismos módulos y permisos mientras esté conectada a MongoDB; al recuperar conexión, el escritorio descargará los cambios centrales sin descartar su cola offline.
 
-**Estado del proyecto.** Esta especificación conserva los requisitos de la caja y sus pruebas de aceptación. El README documenta la implementación local, la API de sincronización y cómo verificar ambas.
+**Estado del proyecto.** La web y el escritorio comparten operaciones centrales cuando hay conexión. La caja de escritorio conserva el trabajo offline y la API intenta reejecutar las operaciones pendientes sobre el último estado central; si una operación ya no es válida, se conserva la cola y se informa el conflicto. La web recibe avisos de versión y agrupa las actualizaciones; el escritorio compara versiones periódicamente y descarga datos solo cuando cambian. Falta validar el flujo completo con cortes de conexión y cargas concurrentes.
 
 ## 1. Cobros, tickets y cortes de caja
 
@@ -46,7 +46,7 @@ Cada ingrediente o insumo tendrá una unidad base de inventario (g, ml o pieza),
 | Encargado | Revisar cortes, autorizar cancelaciones y retiros, registrar compras y mermas, aprobar ajustes y consultar el dashboard. |
 | Administrador | Gestionar usuarios y permisos, catálogo, precios, recetas, mínimos de inventario y configuración de respaldos. |
 
-La caja deberá validar los permisos también cuando opere sin conexión. La API verificará los permisos para las operaciones remotas. Cada operación sensible conservará quién la realizó y, cuando corresponda, quién la autorizó.
+La caja deberá validar los permisos también cuando opere sin conexión. La web y la API verificarán los mismos permisos con cuentas almacenadas en la nube. Cada operación sensible conservará quién la realizó y, cuando corresponda, quién la autorizó.
 
 ## 5. Dashboard del encargado
 
@@ -65,10 +65,11 @@ La vista remota indicará hasta qué hora recibió movimientos de cada caja. Una
 
 ## 6. Nube y recuperación
 
-1. La caja guardará en una sola transacción local de redb la venta, el consumo de inventario y la operación pendiente de sincronizar antes de emitir el ticket.
-2. Al recuperar conexión, enviará los movimientos a la API. Cada operación conservará su identificador en los reintentos para que MongoDB la registre una sola vez.
-3. El encargado podrá consultar ventas y cortes sincronizados desde otro equipo. La caja mostrará cuántos movimientos siguen pendientes.
-4. Los respaldos permitirán recuperar catálogo, recetas, ventas, inventario y cortes en otra computadora. Se mostrará la fecha del último respaldo correcto. La recuperación deberá probarse comparando folios, existencias y el último corte restaurado.
+1. La caja guardará en una sola transacción local de redb la venta, el consumo de inventario y la operación pendiente antes de emitir el ticket. La web guardará cada operación central con sus permisos y efectos en una transacción MongoDB.
+2. Al recuperar conexión, el escritorio enviará sus movimientos y descargará la copia central si no tiene operaciones locales pendientes. Si la versión central no cambió, una consulta ligera evitará descargar el informe completo. Cada operación conservará su identificador en los reintentos para que MongoDB la registre una sola vez.
+3. Si la web avanzó mientras había operaciones offline, la API las reejecutará en orden sobre el estado central, conservando los identificadores para evitar duplicados. Si una operación ya no es válida, se rechaza el lote y el escritorio conserva su cola para revisión; nunca reemplaza datos centrales con una copia local antigua.
+4. Los respaldos permitirán recuperar catálogo, recetas, ventas, inventario y cortes desde el escritorio. Se mostrará la fecha del último respaldo correcto. La recuperación deberá probarse comparando folios, existencias y el último corte restaurado.
+5. La web y la aplicación de escritorio recibirán avisos SSE de cambios confirmados en su caja y agruparán avisos cercanos antes de consultar el estado. Al reconectar solicitarán la versión vigente; los avisos aceleran la actualización, pero no sustituyen el historial ni la consulta periódica de recuperación.
 
 ## 7. Orden de desarrollo y prueba de aceptación
 

@@ -4,18 +4,20 @@ import { Brand } from "./Brand";
 import { useEffect, useRef, useState } from "react";
 import "@fontsource-variable/manrope/wght.css";
 import "@fontsource-variable/dm-sans/wght.css";
-import { rpc, type State, type Run, when } from "./model";
+import { rpc, isDesktop, ApiError, type State, type Run, when } from "./model";
 import { Checkout } from "./Checkout";
-import { Tickets, Shifts } from "./Operations";
+import { Shifts } from "./Operations";
+import { Tickets } from "./Tickets";
 import { Inventory } from "./Inventory";
 import { Ingredients, Users } from "./Admin";
 import { ProductCatalog } from "./ProductCatalog";
 import { Dashboard } from "./Dashboard";
 import { initialReportFilters, type ReportFilters } from "./report";
-import { Field, Form } from "./components";
+import { Field, Form, Select } from "./components";
 import "./App.css";
 import { Confirm } from "./Confirm";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { SidebarIcon } from "./SidebarIcon";
 
 const modules = [
@@ -37,6 +39,7 @@ function withReadTime(state: State | null) {
 
 export default function App() {
   const [s, set] = useState<State | null>(null),
+    [webBoxes, setWebBoxes] = useState<string[]>([]),
     [setup, first] = useState(false),
     [ready, loaded] = useState(false),
     [section, go] = useState<Section>(modules[0].label),
@@ -47,8 +50,40 @@ export default function App() {
     [notice, say] = useState(""),
     [busy, working] = useState(false),
     lock = useRef(false),
-    stateVersion = useRef(0);
+    stateVersion = useRef(0),
+    operationIds = useRef(new Map<string, string>());
   useEffect(() => {
+    if (!isDesktop) {
+      let stopped = false;
+      async function startWebSession() {
+        try {
+          const [boxesResponse, sessionResponse] = await Promise.all([
+            fetch("/api/auth/boxes", { cache: "no-store" }),
+            fetch("/api/auth/me", { cache: "no-store", credentials: "same-origin" }),
+          ]);
+          if (!boxesResponse.ok) throw new Error("Servicio central no disponible");
+          const available: unknown = await boxesResponse.json();
+          if (!Array.isArray(available) || available.some((box) => typeof box !== "string"))
+            throw new Error("Lista de cajas inválida");
+          if (stopped) return;
+          setWebBoxes(available);
+          if (sessionResponse.ok) {
+            const state = await rpc<State>("state");
+            if (!stopped) {
+              set(withReadTime(state));
+              first(false);
+              setConnection("Conectada");
+            }
+          }
+        } catch (error) {
+          if (!stopped) say(error instanceof Error ? error.message : "Servicio central no disponible");
+        } finally {
+          if (!stopped) loaded(true);
+        }
+      }
+      void startWebSession();
+      return () => { stopped = true; };
+    }
     rpc<{ setup: boolean }>("status")
       .then((v) => {
         first(v.setup);
@@ -96,12 +131,17 @@ export default function App() {
         return false;
       }
     }
+    const operationKey = JSON.stringify([action, args]);
+    const operationId = id ?? operationIds.current.get(operationKey) ?? crypto.randomUUID();
+    if (!id) operationIds.current.set(operationKey, operationId);
     working(true);
     stateVersion.current += 1;
     try {
-      const next = await rpc<State | null>(action, args, id);
+      const next = await rpc<State | null>(action, args, operationId);
+      operationIds.current.delete(operationKey);
       set(withReadTime(next));
       first(false);
+      if (!isDesktop) setConnection("Conectada");
       say(
         action === "logout" || action === "state"
           ? ""
@@ -116,6 +156,18 @@ export default function App() {
       return true;
     } catch (e) {
       say(String(e));
+      if (!isDesktop) {
+        if (e instanceof ApiError && e.status === 401) set(null);
+        else if (e instanceof ApiError && e.status !== 409) setConnection("Conectada");
+        else if (e instanceof ApiError && e.status === 409) {
+          try {
+            const fresh = await rpc<State>("state");
+            set(withReadTime(fresh));
+          } catch { /* Retain the last state while the server is unavailable. */ }
+        } else {
+          setConnection("Desconectada");
+        }
+      }
       return false;
     } finally {
       lock.current = false;
@@ -128,36 +180,75 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [notice]);
   const [connection, setConnection] = useState("Sin verificar"),
-    sending = useRef(false);
+    [syncing, setSyncing] = useState(false),
+    sending = useRef(false),
+    refreshQueued = useRef(false);
   const [restore, restoreMode] = useState(false);
   const signed = s?.user;
-  async function synchronize() {
-    if (!signed || sending.current) return;
+  async function synchronize(manual = false) {
+    if (!signed) return;
+    if (sending.current) {
+      if (!manual) refreshQueued.current = true;
+      return;
+    }
     sending.current = true;
+    setSyncing(true);
     try {
-      await invoke("synchronize");
+      if (isDesktop) await invoke("synchronize");
       setConnection("Conectada");
+      if (manual) say("Sincronización completada. La caja está actualizada.");
       if (!lock.current) {
         const version = stateVersion.current;
         const fresh = await rpc<State>("state");
         set((prev) => prev?.user === fresh.user && !lock.current && version === stateVersion.current ? withReadTime(fresh) : prev);
       }
     } catch (e) {
+      if (!isDesktop && String(e).includes("Inicia sesión")) set(null);
       setConnection(
         String(e).includes("configurada") ? "Sin configurar" : "Desconectada",
       );
+      if (manual) say(`No se pudo sincronizar: ${String(e)}`);
     } finally {
       sending.current = false;
+      setSyncing(false);
+      if (refreshQueued.current) {
+        refreshQueued.current = false;
+        void synchronize();
+      }
     }
   }
   useEffect(() => {
     if (!signed) return;
+    const onOnline = () => { void synchronize(); };
+    let refreshTimer: number | undefined;
+    const onChanged = () => {
+      window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => { void synchronize(); }, 350);
+    };
+    const onSessionExpired = () => { set(null); };
+    const updates = isDesktop ? null : new EventSource("/api/updates");
+    let unlistenDesktop: (() => void) | undefined;
+    let disposed = false;
+    if (isDesktop) {
+      void listen("cloud-changed", onChanged).then((unlisten) => {
+        if (disposed) unlisten();
+        else unlistenDesktop = unlisten;
+      });
+    }
     void synchronize();
-    const timer = setInterval(synchronize, 30000);
-    window.addEventListener("online", synchronize);
+    const timer = setInterval(synchronize, isDesktop ? 60000 : 300000);
+    window.addEventListener("online", onOnline);
+    updates?.addEventListener("changed", onChanged);
+    updates?.addEventListener("session-expired", onSessionExpired);
     return () => {
+      disposed = true;
+      unlistenDesktop?.();
       clearInterval(timer);
-      window.removeEventListener("online", synchronize);
+      window.clearTimeout(refreshTimer);
+      window.removeEventListener("online", onOnline);
+      updates?.removeEventListener("changed", onChanged);
+      updates?.removeEventListener("session-expired", onSessionExpired);
+      updates?.close();
     };
   }, [signed]);
   function navigate(next: Section, focus = "", fromReport = false) {
@@ -195,7 +286,11 @@ export default function App() {
                 ? "Crea la cuenta administradora de esta caja."
                 : "Ingresa a tu espacio de trabajo."}
             </p>
-            <fieldset disabled={!ready || busy}>
+            {!isDesktop && webBoxes.length === 0 ? (
+              ready ? (
+                <p role="status">No hay usuarios de encargado disponibles. Sincroniza una cuenta desde la caja de escritorio.</p>
+              ) : <p role="status">Conectando con SIGCafe…</p>
+            ) : <fieldset disabled={!ready || busy}>
               <Form
                 title=""
                 label={
@@ -212,28 +307,36 @@ export default function App() {
                   )
                 }
               >
+                {!isDesktop && webBoxes.length > 0 && (
+                  <Select
+                    name="box"
+                    label="Caja"
+                    choices={webBoxes.map((box) => [box, `Caja · ${box.slice(-6).toUpperCase()}`])}
+                  />
+                )}
                 {setup && restore && (
                   <Field name="path" label="Ruta del respaldo redb" />
                 )}
                 <div className="login-credentials">
-                  <Field name="name" label="Usuario" />
+                  <Field name="name" label="Usuario" autoComplete="username" />
                   <Field
                     name="password"
                     label={
                       setup ? "Contraseña · mínimo 10 caracteres" : "Contraseña"
                     }
                     type="password"
+                    autoComplete={setup ? "new-password" : "current-password"}
                   />
                 </div>
               </Form>
-            </fieldset>
+            </fieldset>}
             {setup && (
               <button onClick={() => restoreMode(!restore)}>
                 {restore ? "Crear caja nueva" : "Restaurar desde respaldo"}
               </button>
             )}
           </div>
-          <small>SIGCafe · Punto de venta local</small>
+          <small>{isDesktop ? "SIGCafe · Punto de venta local" : "SIGCafe · Punto de venta web"}</small>
         </div>
         <LoginHero />
         {feedback}
@@ -242,7 +345,7 @@ export default function App() {
   const manager = s.role === "Encargado" || s.role === "Administrador",
     admin = s.role === "Administrador";
   const links = modules.filter(
-    (_, i) => i < 3 || (i < 5 && manager) || (i >= 5 && admin),
+    (_, i) => (i < 3 || (i < 5 && manager) || (i >= 5 && admin)) && (isDesktop || i !== 8),
   );
   const activeSection = links.some(({ label }) => label === section) ? section : modules[0].label;
   const checkout = activeSection === "Punto de venta";
@@ -274,7 +377,7 @@ export default function App() {
                 <strong>{s.user} · {s.role}</strong>
               </header>
             )}
-            <h1 className={activeSection === "Productos y recetas" ? "product-workspace-title" : undefined}>{activeSection}</h1>
+            <h1 className={activeSection === "Productos y recetas" ? "product-workspace-title" : activeSection === "Tickets" ? "tickets-title" : activeSection === "Turnos y cortes" ? "shifts-title" : undefined}>{activeSection}</h1>
             {returnToInventory !== null && manager ? (
               <button type="button" onClick={() => navigate("Inventario", returnToInventory, returnToReport)}>← Volver a existencias</button>
             ) : returnToReport && manager && <button type="button" onClick={() => navigate("Dashboard")}>← Volver al resumen</button>}
@@ -322,7 +425,10 @@ export default function App() {
                 Última sincronización ·{" "}
                 {s.lastSync ? when(s.lastSync) : "Sin envíos confirmados"}
               </p>
-              <button onClick={synchronize}>Sincronizar ahora</button>
+              <p>La caja sincroniza al detectar cambios, al recuperar internet y cada minuto. Usa este botón para enviar pendientes y consultar la nube en ese momento.</p>
+              <button disabled={syncing} onClick={() => void synchronize(true)}>
+                {syncing ? "Sincronizando…" : "Sincronizar ahora"}
+              </button>
               <Form
                 title="Crear respaldo verificado"
                 submit={(d) => run("backup", Object.fromEntries(d))}

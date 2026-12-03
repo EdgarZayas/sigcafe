@@ -1,0 +1,155 @@
+.shifts-title {
+  margin-block: 22px 14px;
+  font-size: clamp(1.65rem, 3.1vw, 2rem);
+}
+
+.shifts-view.report-theme {
+  container: shifts / inline-size;
+  min-block-size: 0;
+}
+
+.shifts-overview,
+.shifts-history {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.shifts-history {
+  margin-block-start: 14px;
+}
+.shifts-view h2 {
+  margin: 0;
+  font-size: 1.08rem;
+}
+.shifts-view .report-muted {
+  margin-block: 6px;
+}
+
+.shift-metrics,
+.shift-breakdown {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-block: 10px 0;
+}
+
+.shift-metrics > div {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--report-line);
+  border-radius: 8px;
+  background: #ebf0e9;
+}
+.shift-metrics > div + div {
+  background: var(--report-bg);
+}
+.shift-metrics dt,
+.shift-breakdown dt {
+  color: var(--report-muted);
+  font-size: 0.8125rem;
+}
+.shift-metrics dd,
+.shift-breakdown dd {
+  margin: 3px 0 0;
+  overflow-wrap: anywhere;
+}
+.shift-metrics dd {
+  color: var(--green);
+  font:
+    800 clamp(1.2rem, 2.4vw, 1.65rem) / 1.2 "Manrope Variable",
+    sans-serif;
+}
+.shift-breakdown dd {
+  font-weight: 700;
+}
+
+.shift-actions form {
+  display: grid;
+  gap: 8px;
+  margin-block-start: 10px;
+}
+.shift-actions form button {
+  justify-self: start;
+}
+.shift-actions form label {
+  font-size: 0.875rem;
+}
+.shift-count-preview {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 12px;
+  min-block-size: 40px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: var(--report-bg);
+}
+.shift-count-preview .report-muted {
+  margin: 0;
+}
+.shift-withdraw {
+  border-block-start: 1px solid var(--report-line);
+  margin-block-start: 10px;
+  padding-block-start: 7px;
+}
+.shift-withdraw summary {
+  cursor: pointer;
+  color: var(--report-copper);
+  font-weight: 650;
+}
+
+.shift-cut-list table {
+  min-inline-size: 23rem;
+}
+.shift-cut-list .tablewrap {
+  max-block-size: min(38dvh, 22rem);
+}
+.shifts-view .shift-cut-button {
+  white-space: nowrap;
+}
+.shifts-view.report-theme button.shift-cut-button[aria-current="true"] {
+  background: #ebf0e9;
+  border-color: var(--green);
+  color: var(--green);
+}
+.shift-cut-body .report-detail-cash {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+}
+.shift-cut-body .report-detail-cash > div {
+  display: grid;
+  gap: 2px;
+  padding: 5px 0;
+  border-block-end: 1px solid var(--report-line);
+  overflow-wrap: anywhere;
+}
+.shift-cut-body .report-detail-cash span {
+  color: var(--report-muted);
+  font-size: 0.8125rem;
+}
+
+@container shifts (min-width: 730px) {
+  .shifts-overview,
+  .shifts-history {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+  .shift-breakdown {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .shift-cut-body {
+    animation: shift-cut-in 160ms ease-out;
+  }
+}
+
+@keyframes shift-cut-in {
+  from {
+    opacity: 0.6;
+  }
+}

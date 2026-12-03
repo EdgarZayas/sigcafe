@@ -331,7 +331,6 @@ header strong {
 }
 .basket,
 .form,
-.ticket,
 .columns > section {
   background: white;
   padding: 18px;
@@ -453,10 +452,6 @@ td button {
   font-size: 13px;
   overflow-wrap: anywhere;
 }
-.ticket {
-  max-width: 320px;
-  overflow-wrap: anywhere;
-}
 .balanced {
   color: var(--green);
 }
@@ -561,43 +556,6 @@ td button {
     transition: none !important;
   }
 }
-@media print {
-  html,body,#root,.shell,.workspace,.content { min-height:0!important;height:auto!important;display:block!important;padding:0!important;margin:0!important }
-  .shell>nav,.workspace>:not(.content),.content>:not(.ticket),.toast {display:none!important}
-  article.ticket{position:static!important;max-width:72mm;overflow:visible;page-break-inside:avoid}
-
-  @page {
-    size: auto;
-    margin: 3mm;
-  }
-  body * {
-    visibility: hidden;
-  }
-  .ticket,
-  .ticket * {
-    visibility: visible;
-  }
-  .ticket {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 72mm;
-    border: 0;
-    padding: 0;
-    font-size: 12px;
-  }
-  .workspace,
-  fieldset,
-  .shell {
-    display: block;
-  }
-  .toast,
-  nav,
-  header {
-    display: none;
-  }
-}
-
 dialog {
   border: 1px solid var(--line);
   border-radius: 16px;

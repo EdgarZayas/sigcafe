@@ -1,0 +1,225 @@
+.tickets-title {
+  margin-block: 22px 14px;
+  font-size: clamp(1.65rem, 3.1vw, 2rem);
+}
+
+.ticket-view.report-theme {
+  container: tickets / inline-size;
+  min-block-size: 0;
+}
+
+.ticket-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+}
+
+.ticket-layout h2 {
+  margin: 0;
+  font-size: 1.08rem;
+}
+
+.ticket-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(6.5rem, 0.35fr);
+  gap: 8px;
+  margin-block: 12px 6px;
+}
+
+.ticket-filters label {
+  font-size: 0.875rem;
+}
+.ticket-history table {
+  min-inline-size: 24rem;
+}
+.ticket-history .tablewrap {
+  max-block-size: min(55dvh, 32rem);
+}
+.ticket-history time {
+  white-space: nowrap;
+}
+.ticket-view .ticket-folio {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ticket-view.report-theme button.ticket-folio[aria-current="true"] {
+  background: #ebf0e9;
+  border-color: var(--green);
+  color: var(--green);
+}
+
+.ticket-details {
+  background:
+    radial-gradient(ellipse at 10% 0%, #f4e7d8, transparent 60%),
+    var(--report-panel);
+}
+
+.ticket-view .ticket {
+  margin-block: 12px 0;
+  padding: 16px 18px;
+  border: 1px solid var(--report-line);
+  border-radius: 8px;
+  background: var(--report-panel);
+  overflow-wrap: anywhere;
+}
+
+.ticket-brand {
+  color: var(--green);
+  font:
+    800 1.35rem/1.2 "Manrope Variable",
+    sans-serif;
+}
+
+.ticket-meta {
+  display: grid;
+  gap: 3px;
+  margin-block-start: 7px;
+  color: var(--report-muted);
+  font-size: 0.875rem;
+}
+.ticket-id {
+  color: var(--report-text);
+  font-size: 0.8125rem;
+}
+.ticket-lines {
+  margin: 12px 0 0;
+  padding: 6px 0;
+  border-block: 1px dashed var(--report-control);
+  list-style: none;
+}
+.ticket-lines li,
+.ticket-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 10px;
+  padding-block: 5px;
+}
+.ticket-lines li {
+  font-size: 0.875rem;
+}
+.ticket-lines small,
+.ticket-total small {
+  display: block;
+  color: var(--report-muted);
+}
+.ticket-lines li > b {
+  white-space: nowrap;
+}
+.ticket-total {
+  padding-block: 10px 0;
+}
+.ticket-total > strong {
+  color: var(--green);
+  font:
+    800 1.4rem/1.2 "Manrope Variable",
+    sans-serif;
+}
+.ticket-view .ticket-canceled {
+  margin-block-end: 0;
+}
+
+.ticket-cancellation {
+  margin: 9px 0 0;
+  overflow-wrap: anywhere;
+}
+.ticket-cancellation summary {
+  cursor: pointer;
+  color: var(--report-copper);
+  font-weight: 650;
+  padding: 7px 2px;
+}
+.ticket-cancellation form {
+  display: grid;
+  gap: 8px;
+  padding: 8px 0 0;
+}
+.ticket-cancellation form button {
+  justify-self: start;
+}
+.ticket-cancellation form p {
+  margin: 0;
+}
+
+@container tickets (min-width: 760px) {
+  .ticket-layout {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+}
+
+@container tickets (width < 760px) {
+  .ticket-history .tablewrap {
+    max-block-size: min(38dvh, 20rem);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ticket-view .ticket {
+    animation: ticket-appear 180ms ease-out;
+  }
+}
+
+@keyframes ticket-appear {
+  from {
+    opacity: 0.55;
+  }
+}
+
+@media print {
+  @page {
+    size: auto;
+    margin: 3mm;
+  }
+
+  html:has(.ticket-view .ticket)
+    :is(
+      body,
+      #root,
+      .shell,
+      .workspace,
+      .content,
+      .ticket-view,
+      .ticket-layout,
+      .ticket-details
+    ) {
+    display: block;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: white;
+    min-height: 0;
+    height: auto;
+  }
+
+  html:has(.ticket-view .ticket)
+    :is(
+      .shell > nav,
+      .shell > .toast,
+      .workspace > :not(.content),
+      .ticket-history,
+      .ticket-details > :not(.ticket)
+    ) {
+    display: none;
+  }
+
+  .ticket-view .ticket {
+    color: black;
+    background: white;
+    inline-size: min(72mm, 100%);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    animation: none;
+    font-size: 12px;
+    --report-text: black;
+    --report-muted: #292929;
+    --report-red: black;
+    --green: black;
+  }
+
+  .ticket-view :is(.ticket-lines li, .ticket-total, .ticket-meta) {
+    break-inside: avoid;
+  }
+}

@@ -80,6 +80,7 @@ export function Field({
   min = "0",
   step,
   required = true,
+  autoComplete,
 }: {
   label: string;
   name: string;
@@ -88,6 +89,7 @@ export function Field({
   min?: string;
   step?: string;
   required?: boolean;
+  autoComplete?: string;
 }) {
   return (
     <label>
@@ -99,7 +101,7 @@ export function Field({
         min={min}
         step={step}
         required={required}
-        autoComplete={type === "password" ? "new-password" : "off"}
+        autoComplete={autoComplete ?? (type === "password" ? "new-password" : "off")}
       />
     </label>
   );

@@ -53,7 +53,7 @@ export function ReportStatus({ text, tone }: { text: string; tone: string }) {
   );
 }
 
-function CutDetail({
+export function CutDetail({
   shift,
   openShifts,
 }: {

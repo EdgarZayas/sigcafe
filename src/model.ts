@@ -88,11 +88,62 @@ export type Run = (
   args?: Record<string, unknown>,
   id?: string,
 ) => Promise<boolean>;
+export const isDesktop = "__TAURI_INTERNALS__" in window;
+
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+async function webRpc<T>(action: string, args: Record<string, unknown>, id: string): Promise<T> {
+  if (action === "status") {
+    const response = await fetch("/api/auth/status", { cache: "no-store" });
+    if (!response.ok) throw await apiError(response);
+    return await response.json() as T;
+  }
+  if (action === "login") {
+    const response = await fetch("/api/auth/login", {
+      method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(args),
+    });
+    if (!response.ok) throw await apiError(response);
+    const state = await fetch("/api/state", { cache: "no-store", credentials: "same-origin" });
+    if (!state.ok) throw await apiError(state);
+    return await state.json() as T;
+  }
+  if (action === "logout") {
+    const response = await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
+    if (!response.ok) throw await apiError(response);
+    return null as T;
+  }
+  if (action === "state") {
+    const response = await fetch("/api/state", { cache: "no-store", credentials: "same-origin" });
+    if (!response.ok) throw await apiError(response);
+    return await response.json() as T;
+  }
+  if (["backup", "restore", "setup"].includes(action))
+    throw new Error("Esta operación todavía requiere la aplicación de escritorio");
+  const response = await fetch("/api/operate", {
+    method: "POST", credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, args, id }),
+  });
+  if (!response.ok) throw await apiError(response);
+  return await response.json() as T;
+}
+
+async function apiError(response: Response) {
+  const result = await response.json().catch(() => null);
+  return new ApiError(typeof result?.error === "string" ? result.error : "Servicio central no disponible", response.status);
+}
+
 export const rpc = <T>(
   action: string,
   args: Record<string, unknown> = {},
   id = crypto.randomUUID() as string,
-) => invoke<T>("operate", { action, args, id });
+) => isDesktop ? invoke<T>("operate", { action, args, id }) : webRpc<T>(action, args, id);
 const pesos = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
 export const money = (n: number) => pesos.format(n / 100);
 export const cents = (n: string) => Math.round(Number(n) * 100);

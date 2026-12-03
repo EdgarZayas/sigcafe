@@ -24,7 +24,7 @@ npm ci
 npm run tauri dev
 ```
 
-Tauri arranca Vite. El acceso a datos y la sesión local se ejecutan en Rust dentro de la aplicación de escritorio. El servidor web de Vite por sí solo permite trabajar en los estilos, pero requiere el entorno de escritorio para usar la caja.
+Tauri arranca Vite. El acceso a datos y la sesión local se ejecutan en Rust dentro de la aplicación de escritorio. Para abrir la web local contra ClusterZ, inicia el backend en una terminal (`cd backend; npm run dev`) y Vite en otra (`npm run dev`); Vite reenvía `/api` al backend local.
 
 ```powershell
 npm run build
@@ -51,11 +51,11 @@ Usa un despliegue MongoDB que admita transacciones (por ejemplo, Atlas o un conj
 | Escritorio | `SIGCAFE_API` | Origen HTTPS del backend. Para pruebas en la misma computadora se admite HTTP en localhost o 127.0.0.1. |
 | Escritorio | `SIGCAFE_BOX_TOKEN` | Token emitido para esa caja en el backend. |
 
-Roles de API: **Caja** envía operaciones únicamente para su identificador, **Encargado** y **Administrador** consultan el dashboard remoto y **Cajero** carece de acceso remoto. Las cuentas locales y sus contraseñas se administran en el escritorio. Los tokens remotos se aprovisionan por separado.
+La web en `/` autentica a cajeros, encargados y administradores contra los usuarios sincronizados en MongoDB; las contraseñas se verifican con su hash Argon2. El acceso a `/remote.html` está reservado a encargados y administradores. **Caja** usa un token de servicio para sincronizar únicamente su identificador. `SIGCAFE_CREDENTIALS` conserva las credenciales de servicio; no es la contraseña de usuario de la web.
 
-La aplicación intenta sincronizar al entrar, al recuperar conexión y cada 30 segundos mientras hay sesión. La cola permanece en redb hasta recibir el acuse de la API. MongoDB confirma los eventos y la vista de la caja en una transacción. El identificador de operación se conserva en todos los reenvíos. El envío de cambios incluye la vista completa para informes; la API acepta hasta 32 MiB por solicitud. Conviene medir ese volumen con el historial real antes de un despliegue prolongado.
+La caja compara la versión al iniciar sesión y al recuperar conexión; recibe avisos SSE de cambios y mantiene una consulta de respaldo cada 60 segundos. Solo descarga la copia completa cuando la versión cambió. En una caja que todavía no tiene copia central, envía la cola histórica completa para crear un punto inicial consistente, incluso si algunas operaciones figuraban como enviadas a otro destino. Después envía solo operaciones pendientes. Si la web avanzó mientras había operaciones offline, el servidor vuelve a aplicar esas operaciones sobre el estado central en orden y conserva sus identificadores. Si alguna ya no es válida con el estado actual (por ejemplo, por falta de existencias), rechaza el lote y mantiene la cola local para revisión; no reemplaza los datos centrales ni borra las operaciones pendientes. La web también recibe avisos SSE de cambios de versión, los agrupa y vuelve a leer el estado central con una consulta de respaldo cada cinco minutos. Al reconectarse ambos clientes solicitan la versión vigente; los avisos no sustituyen la persistencia ni el historial de operaciones. MongoDB confirma eventos, usuarios y estado en transacciones. La API acepta hasta 32 MiB por solicitud; mide ese volumen con el historial real antes de un despliegue prolongado.
 
-Para consultar desde otro equipo, sirve el frontend compilado y la API bajo el mismo origen HTTPS. Abre `/remote.html` e introduce la credencial de consulta. La vista muestra cada caja con su hora de último contacto. El servidor clasifica y publica solo los datos recibidos. La instalación local funciona sin configurar un servidor remoto.
+Para operar desde otro equipo, sirve el frontend compilado y la API bajo el mismo origen HTTPS y abre `/`. Inicia sesión con una cuenta que ya se haya sincronizado desde el escritorio. La caja debe sincronizarse al menos una vez para registrar usuarios y estado en la nube. `/remote.html` ofrece el dashboard de consulta. La operación web requiere conexión; la caja de escritorio conserva su funcionamiento offline. Los respaldos y restauraciones siguen disponibles solo desde el escritorio.
 
 ## Convertir una caja de pruebas existente
 
