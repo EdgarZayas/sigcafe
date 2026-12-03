@@ -14,7 +14,121 @@ use std::{
 };
 use uuid::Uuid;
 
+pub fn is_configured() -> bool {
+    ["SIGCAFE_API", "SIGCAFE_BOX_TOKEN"].iter().all(|key| {
+        std::env::var(key).is_ok_and(|value| !value.trim().is_empty())
+    })
+}
+
+pub fn initialize(db: &Database) -> Result<bool> {
+    let local = storage::read(db)?;
+    let pristine = local.users.is_empty()
+        && local.queue.is_empty()
+        && local.operations.sales.is_empty()
+        && local.operations.lines.is_empty()
+        && local.operations.shifts.is_empty()
+        && local.operations.movements.is_empty()
+        && local.operations.withdrawals.is_empty()
+        && local.operations.refunds.is_empty();
+    if !pristine || !is_configured() {
+        return Ok(false);
+    }
+    let (endpoint, token, client) = connection()?;
+    let version = fetch_version(&client, &endpoint, &token)?;
+    if version["exists"] != true || version["ready"] != true {
+        return Ok(false);
+    }
+    let snapshot = fetch_snapshot(&client, &endpoint, &token)?
+        .ok_or_else(|| anyhow::anyhow!("La copia central no está disponible"))?;
+    let box_id = version["box"].as_str()
+        .ok_or_else(|| anyhow::anyhow!("La caja no está autorizada"))?;
+    ensure!(snapshot["box"] == box_id, "La credencial apunta a otra caja");
+    apply_cloud_inner(db, &snapshot, true)?;
+    Ok(true)
+}
+
+pub fn provision_admin(args: &Value) -> Result<String> {
+    let name = store::field(args, "name")?;
+    let password = store::field(args, "password")?;
+    let (endpoint, token, client) = connection()?;
+    let response = client
+        .post(endpoint.join("/api/auth/bootstrap")?)
+        .bearer_auth(token)
+        .json(&json!({"name":name,"password":password}))
+        .send()?;
+    if !response.status().is_success() {
+        let status = response.status();
+        let body: Value = response.json().unwrap_or(Value::Null);
+        anyhow::bail!(body["error"].as_str().map(str::to_owned)
+            .unwrap_or_else(|| format!("No se pudo activar la caja ({status})")));
+    }
+    let result: Value = response.json()?;
+    ensure!(
+        result["role"] == "Administrador"
+            && result["user"].as_str() == Some(name)
+            && result["box"].as_str().is_some_and(|box_id| !box_id.is_empty()),
+        "Respuesta de activación inválida"
+    );
+    Ok(result["box"].as_str().unwrap().to_owned())
+}
+
+pub fn desktop_has_users() -> Result<bool> {
+    let (endpoint, token, client) = connection()?;
+    let response = client
+        .get(endpoint.join("/api/auth/desktop-status")?)
+        .bearer_auth(token)
+        .send()?;
+    if !response.status().is_success() {
+        let status = response.status();
+        let body: Value = response.json().unwrap_or(Value::Null);
+        anyhow::bail!(body["error"].as_str().map(str::to_owned)
+            .unwrap_or_else(|| format!("No se pudo verificar la caja ({status})")));
+    }
+    let result: Value = response.json()?;
+    ensure!(result["box"].as_str().is_some_and(|box_id| !box_id.is_empty()), "Caja no autorizada");
+    result["hasUsers"].as_bool()
+        .ok_or_else(|| anyhow::anyhow!("Estado de cuentas inválido"))
+}
+
+pub fn verify_desktop_user(args: &Value) -> Result<Option<(String, String, String)>> {
+    let name = store::field(args, "name")?;
+    let password = store::field(args, "password")?;
+    let (endpoint, token, client) = connection()?;
+    let response = client
+        .post(endpoint.join("/api/auth/desktop-login")?)
+        .bearer_auth(token)
+        .json(&json!({"name":name,"password":password}))
+        .send()?;
+    if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+        return Ok(None);
+    }
+    if !response.status().is_success() {
+        let status = response.status();
+        let body: Value = response.json().unwrap_or(Value::Null);
+        anyhow::bail!(body["error"].as_str().map(str::to_owned)
+            .unwrap_or_else(|| format!("No se pudo validar el usuario ({status})")));
+    }
+    let result: Value = response.json()?;
+    let box_id = result["box"].as_str().filter(|value| !value.is_empty())
+        .ok_or_else(|| anyhow::anyhow!("Caja inválida en la respuesta"))?.to_owned();
+    let user = result["user"].as_str().filter(|value| !value.is_empty())
+        .ok_or_else(|| anyhow::anyhow!("Usuario inválido en la respuesta"))?.to_owned();
+    let role = result["role"].as_str().filter(|value| ["Cajero", "Encargado", "Administrador"].contains(value))
+        .ok_or_else(|| anyhow::anyhow!("Permiso inválido en la respuesta"))?.to_owned();
+    Ok(Some((box_id, user, role)))
+}
+
+pub fn is_network_unavailable(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| {
+        cause.downcast_ref::<reqwest::Error>()
+            .is_some_and(|request| request.is_connect() || request.is_timeout())
+    })
+}
+
 pub fn watch_updates(app: tauri::AppHandle) {
+    if !is_configured() {
+        return;
+    }
     thread::spawn(move || loop {
         let result = (|| -> Result<()> {
             let url = std::env::var("SIGCAFE_API")
@@ -62,6 +176,10 @@ pub fn watch_updates(app: tauri::AppHandle) {
 }
 
 pub fn apply_cloud(db: &Database, source: &Value) -> Result<()> {
+    apply_cloud_inner(db, source, false)
+}
+
+fn apply_cloud_inner(db: &Database, source: &Value, adopt_box: bool) -> Result<()> {
     let box_id = source["box"]
         .as_str()
         .ok_or_else(|| anyhow::anyhow!("Copia central inválida"))?
@@ -78,7 +196,22 @@ pub fn apply_cloud(db: &Database, source: &Value) -> Result<()> {
         .as_array()
         .ok_or_else(|| anyhow::anyhow!("Operaciones centrales inválidas"))?;
     storage::update(db, |data| {
-        ensure!(data.box_id() == box_id, "La copia central pertenece a otra caja");
+        if adopt_box {
+            ensure!(
+                data.users.is_empty()
+                    && data.queue.is_empty()
+                    && data.operations.sales.is_empty()
+                    && data.operations.lines.is_empty()
+                    && data.operations.shifts.is_empty()
+                    && data.operations.movements.is_empty()
+                    && data.operations.withdrawals.is_empty()
+                    && data.operations.refunds.is_empty(),
+                "La caja local ya contiene datos; se conservó sin reemplazarla"
+            );
+            data.config.insert("box".into(), box_id.clone());
+        } else {
+            ensure!(data.box_id() == box_id, "La copia central pertenece a otra caja");
+        }
         ensure!(
             data.queue.iter().all(|event| !event["sent"].is_null()),
             "Hay operaciones locales pendientes; se conservan sin reemplazarlas"

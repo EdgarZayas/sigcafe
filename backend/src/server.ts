@@ -69,6 +69,42 @@ server.get("/api/auth/status", async () => ({
   setup: db ? !(await db.hasUsers()) : true,
 }));
 server.get("/api/auth/boxes", async () => db?.listUserBoxes() ?? []);
+server.get("/api/auth/desktop-status", async (req, res) => {
+  const auth = identity(req.headers.authorization);
+  if (!auth || auth.role !== "Caja" || !auth.box)
+    return res.code(403).send({ error: "Caja sin autorización" });
+  if (!db) return res.code(503).send({ error: "MongoDB sin configurar" });
+  return { box: auth.box, hasUsers: await db.hasUsers(auth.box) };
+});
+server.post<{ Body: { name: string; password: string } }>("/api/auth/bootstrap", async (req, res) => {
+  const auth = identity(req.headers.authorization);
+  if (!auth || auth.role !== "Caja" || !auth.box)
+    return res.code(403).send({ error: "Se requiere una caja autorizada para la activación inicial" });
+  if (!db) return res.code(503).send({ error: "MongoDB sin configurar" });
+  const { name, password } = req.body ?? {};
+  if (typeof name !== "string" || !name.trim() || name.trim().length > 128 ||
+      typeof password !== "string" || Array.from(password).length > 1024)
+    return res.code(400).send({ error: "Usuario y contraseña requeridos" });
+  try {
+    return await db.bootstrapAdmin(auth.box, name, password);
+  } catch (error) {
+    if (error instanceof SyncConflict) return res.code(409).send({ error: error.message });
+    return res.code(400).send({ error: error instanceof Error ? error.message : "No se pudo activar la caja" });
+  }
+});
+server.post<{ Body: { name: string; password: string } }>("/api/auth/desktop-login", async (req, res) => {
+  const auth = identity(req.headers.authorization);
+  if (!auth || auth.role !== "Caja" || !auth.box)
+    return res.code(403).send({ error: "Caja sin autorización" });
+  if (!db) return res.code(503).send({ error: "MongoDB sin configurar" });
+  const { name, password } = req.body ?? {};
+  if (typeof name !== "string" || !name.trim() || name.trim().length > 128 ||
+      typeof password !== "string" || Array.from(password).length > 1024)
+    return res.code(400).send({ error: "Usuario y contraseña requeridos" });
+  const user = await db.verifyUser(auth.box, name, password);
+  if (!user) return res.code(401).send({ error: "Usuario o contraseña incorrectos" });
+  return user;
+});
 server.post<{ Body: { box: string; name: string; password: string } }>("/api/auth/login", async (req, res) => {
   if (!db) return res.code(503).send({ error: "MongoDB sin configurar" });
   const { box, name, password } = req.body ?? {};

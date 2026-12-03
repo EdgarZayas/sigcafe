@@ -50,9 +50,31 @@ pub fn setup(db: &Database, args: &Value) -> Result<String> {
     let name = field(args, "name")?;
     storage::update(db, |data| {
         ensure!(data.users.is_empty(), "La caja ya está configurada");
+        if let Some(box_id) = args["box"].as_str() {
+            ensure!(!box_id.trim().is_empty() && box_id.len() <= 256, "Caja autorizada inválida");
+            data.config.insert("box".into(), box_id.to_owned());
+        }
         data.users
             .push(json!({"name":name,"hash":hash(args)?,"role":"Administrador"}));
         Ok(name.to_owned())
+    })
+}
+
+pub fn cache_verified_user(db: &Database, args: &Value, name: &str, role: &str) -> Result<()> {
+    ensure!(
+        ["Cajero", "Encargado", "Administrador"].contains(&role),
+        "Permiso remoto inválido"
+    );
+    let password_hash = hash(args)?;
+    storage::update(db, |data| {
+        if let Some(index) = user_index(data, name) {
+            data.users[index]["name"] = json!(name);
+            data.users[index]["role"] = json!(role);
+            data.users[index]["hash"] = json!(password_hash);
+        } else {
+            data.users.push(json!({"name":name,"role":role,"hash":password_hash}));
+        }
+        Ok(())
     })
 }
 

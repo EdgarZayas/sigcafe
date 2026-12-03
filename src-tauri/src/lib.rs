@@ -56,9 +56,58 @@ fn dispatch(register: &Register, action: &str, args: Value, id: &str) -> Result<
 fn operate(
     register: tauri::State<Register>,
     action: String,
-    args: Value,
+    mut args: Value,
     id: String,
 ) -> Result<Value, String> {
+    if action == "status" {
+        let local_setup = storage::read(&register.db)
+            .map_err(|e| e.to_string())?.users.is_empty();
+        let mut setup = local_setup;
+        let mut cloud_error = None;
+        if local_setup && cloud::is_configured() {
+            match cloud::desktop_has_users() {
+                Ok(has_users) => setup = !has_users,
+                Err(error) => cloud_error = Some(error.to_string()),
+            }
+        }
+        let mut result = dispatch(&register, &action, args, &id).map_err(|e| e.to_string())?;
+        result["setup"] = json!(setup);
+        result["cloudReady"] = json!(cloud::is_configured());
+        if let Some(error) = cloud_error {
+            result["cloudError"] = json!(error);
+        }
+        return Ok(result);
+    }
+    if action == "setup" {
+        let local = storage::read(&register.db).map_err(|e| e.to_string())?;
+        if !local.users.is_empty() {
+            return Err("La caja ya está configurada".into());
+        }
+        let box_id = cloud::provision_admin(&args).map_err(|e| e.to_string())?;
+        args["box"] = json!(box_id);
+    }
+    if action == "login" && cloud::is_configured() {
+        match cloud::verify_desktop_user(&args) {
+            Ok(Some((box_id, user, role))) => {
+                let local = storage::read(&register.db).map_err(|e| e.to_string())?;
+                let was_empty = local.users.is_empty();
+                let initialized = cloud::initialize(&register.db).map_err(|e| e.to_string())?;
+                let local = storage::read(&register.db).map_err(|e| e.to_string())?;
+                if was_empty && !initialized {
+                    return Err("La caja todavía no tiene datos sincronizados en la nube".into());
+                }
+                if local.box_id() != box_id {
+                    return Err("La credencial y los datos locales pertenecen a cajas distintas".into());
+                }
+                args["name"] = json!(user);
+                store::cache_verified_user(&register.db, &args, &user, &role)
+                    .map_err(|e| e.to_string())?;
+            }
+            Ok(None) => return Err("Usuario o contraseña incorrectos".into()),
+            Err(error) if cloud::is_network_unavailable(&error) => {}
+            Err(error) => return Err(error.to_string()),
+        }
+    }
     dispatch(&register, &action, args, &id).map_err(|e| e.to_string())
 }
 #[tauri::command]

@@ -41,6 +41,7 @@ export default function App() {
   const [s, set] = useState<State | null>(null),
     [webBoxes, setWebBoxes] = useState<string[]>([]),
     [setup, first] = useState(false),
+    [cloudReady, setCloudReady] = useState(!isDesktop),
     [ready, loaded] = useState(false),
     [section, go] = useState<Section>(modules[0].label),
     [moduleFocus, focusModule] = useState(""),
@@ -84,16 +85,17 @@ export default function App() {
       void startWebSession();
       return () => { stopped = true; };
     }
-    rpc<{ setup: boolean }>("status")
+    rpc<{ setup: boolean; cloudReady?: boolean; cloudError?: string }>("status")
       .then((v) => {
         first(v.setup);
+        setCloudReady(v.cloudReady ?? false);
+        if (v.cloudError) say(`No se pudo consultar la nube: ${v.cloudError}`);
         loaded(true);
       })
-      .catch(() =>
-        say(
-          "Abre SIGCafe desde la aplicación de escritorio para acceder a la caja local.",
-        ),
-      );
+      .catch(() => {
+        say("No se pudo revisar la caja local. Reinicia SIGCafe e inténtalo de nuevo.");
+        loaded(true);
+      });
   }, []);
   const [confirmation, ask] = useState<{
     title: string;
@@ -283,13 +285,15 @@ export default function App() {
             <h1>{setup ? "Configura tu caja" : "Bienvenido"}</h1>
             <p>
               {setup
-                ? "Crea la cuenta administradora de esta caja."
+                ? "La cuenta inicial se activa en la nube y requiere una caja autorizada."
                 : "Ingresa a tu espacio de trabajo."}
             </p>
             {!isDesktop && webBoxes.length === 0 ? (
               ready ? (
                 <p role="status">No hay usuarios de encargado disponibles. Sincroniza una cuenta desde la caja de escritorio.</p>
               ) : <p role="status">Conectando con SIGCafe…</p>
+            ) : isDesktop && setup && !cloudReady && !restore ? (
+              <p role="status">Esta instalación no está autorizada para conectarse a la nube. Pide al administrador que configure SIGCAFE_API y SIGCAFE_BOX_TOKEN en este equipo, o restaura un respaldo autorizado.</p>
             ) : <fieldset disabled={!ready || busy}>
               <Form
                 title=""
@@ -297,7 +301,7 @@ export default function App() {
                   setup
                     ? restore
                       ? "Restaurar y abrir"
-                      : "Crear cuenta administradora"
+                      : "Activar cuenta administradora"
                     : "Iniciar sesión"
                 }
                 submit={(d) =>
@@ -332,7 +336,7 @@ export default function App() {
             </fieldset>}
             {setup && (
               <button onClick={() => restoreMode(!restore)}>
-                {restore ? "Crear caja nueva" : "Restaurar desde respaldo"}
+                {restore ? "Volver a activación inicial" : "Restaurar desde respaldo"}
               </button>
             )}
           </div>

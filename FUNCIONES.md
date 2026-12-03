@@ -4,6 +4,8 @@ SIGCafe permitirá cobrar en una cafetería, cerrar turnos y explicar cómo camb
 
 **Estado del proyecto.** La web y el escritorio comparten operaciones centrales cuando hay conexión. La caja de escritorio conserva el trabajo offline y la API intenta reejecutar las operaciones pendientes sobre el último estado central; si una operación ya no es válida, se conserva la cola y se informa el conflicto. La web recibe avisos de versión y agrupa las actualizaciones; el escritorio compara versiones periódicamente y descarga datos solo cuando cambian. Falta validar el flujo completo con cortes de conexión y cargas concurrentes.
 
+La app descargada no crea cuentas ni contiene credenciales de nube. La primera cuenta administradora se provisiona una sola vez en MongoDB mediante una credencial privada de caja configurada fuera del instalador. En equipos con cuentas existentes, el escritorio verifica usuario y contraseña en MongoDB antes de abrir la caja y descarga la copia central después de la autenticación. Si el servidor no está disponible, usa la cuenta local ya guardada para permitir trabajo offline; si el servidor rechaza la contraseña, no acepta una contraseña local anterior.
+
 ## 1. Cobros, tickets y cortes de caja
 
 | Momento | Qué podrá hacer el usuario | Qué conservará SIGCafe |
